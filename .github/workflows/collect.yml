@@ -1,0 +1,107 @@
+name: Collect MWI Market & Deploy Pages
+
+on:
+  schedule:
+    - cron: "7,27,47 * * * *"
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      force_recompute:
+        description: "強制依現有 30 天原始資料重算並重新部署網頁"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mwi-market-collect
+  cancel-in-progress: false
+
+jobs:
+  collect-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout main code
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Checkout isolated data branch (create orphan if first run)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$REPO_URL" data >/dev/null 2>&1; then
+            git clone --branch data --depth 1 "$REPO_URL" _data_branch
+          else
+            mkdir -p _data_branch
+            cd _data_branch
+            git init
+            git checkout --orphan data
+            git remote add origin "$REPO_URL"
+            mkdir -p data/raw
+          fi
+
+      - name: Collect live snapshot & run v2.1 scoring engine
+        id: run_engine
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python3 scripts/collect_and_score.py \
+              --config config.json \
+              --data-dir _data_branch/data \
+              --out-dir site/data \
+              --only-score-if-new
+          else
+            python3 scripts/collect_and_score.py \
+              --config config.json \
+              --data-dir _data_branch/data \
+              --out-dir site/data \
+              --force-recompute
+          fi
+
+          if [ -f "site/data/latest_scores.json" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit & push raw lossless snapshots to isolated data branch
+        if: steps.run_engine.outputs.should_deploy == 'true'
+        run: |
+          cd _data_branch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if ! git diff --cached --quiet; then
+            TS=$(python3 -c "import json; print(json.load(open('data/collector_state.json')).get('last_api_ts', 'init'))")
+            git commit -m "data: snapshot ${TS}"
+            git push origin data
+          else
+            echo "No new raw snapshot changes to push to data branch."
+          fi
+
+      - name: Setup GitHub Pages
+        if: steps.run_engine.outputs.should_deploy == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: steps.run_engine.outputs.should_deploy == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.run_engine.outputs.should_deploy == 'true'
+        uses: actions/deploy-pages@v4
