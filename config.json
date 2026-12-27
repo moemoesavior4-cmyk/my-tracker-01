@@ -1,0 +1,16 @@
+{
+  "marketplace_url": "https://www.milkywayidle.com/game_data/marketplace.json",
+  "item_detail_url": "https://raw.githubusercontent.com/shykai/MWICombatSimulatorTest/testing/src/combatsimulator/data/itemDetailMap.json",
+  "retention_days": 30,
+  "default_slot_budget": 100000000,
+  "regime_epoch": null,
+  "regime_epoch_note": "遇全服大改版（例如聖誕節／大型經濟更新）時，將 regime_epoch 改為改版開機時間（ISO 字串如 \"2026-12-25T00:00:00Z\" 或 Unix 秒數），即可觸發軟切分＋48h改版護盾且不刪除任何原始歷史檔。",
+  "special_tax_rates": {
+    "/items/bag_of_10_cowbells": 0.18,
+    "/items/cowbell": 0.18
+  },
+  "default_tax_rate": 0.04,
+  "volume_mode_override": "AUTO",
+  "volume_mode_note": "AUTO 表示累積滿 3 期自動無偏偵測 1h_INCREMENTAL 或 24h_ROLLING；必要時可手動鎖定。",
+  "history_buckets": 32
+}
