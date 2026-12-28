@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """
-MWI Market Flipper — Lossless Collector & v2.1 Quantitative Scoring Engine.
+MWI Market Flipper — Lossless Collector & v2.2 Quantitative Scoring Engine.
 Zero external dependencies (Python 3.10+ standard library only).
 
-Implements all rules from mwi_flip_model_spec_v2.md (v2.1, Carbon Final Sign-off):
-- Lossless raw daily gzipped JSONL storage (data/raw/YYYY-MM-DD.jsonl.gz)
-- ETag + api_ts deduplication
-- Exact 0-violation MWI discrete price tick ladder
-- Item-specific tax table (18% cowbells / 4% standard)
-- 3-snapshot unbiased 1h vs 24h volume detector + anti-echo SNR unrolling
-- Pre-period orderbook directional volume backtest (front-run 1-tick & queue 0-tick)
-- Strict conditional probability chain (P_win = P_buy * P_win|buy) & renewal TurnsPerDay
-- Exact pairwise overlap kernel Kish ESS & dual Empirical Bayes shrinkage
-- Unbiased E[r] prior, negative-EV hard veto, integer-unit slot budget check
-- 3-layer Regime Shift Engine (soft epoch reset, Shock Z-score adaptive half-life, 48h Patch Shield)
+Upgraded to v2.2 incorporating Opus 5.6 MAX Red-Team Handoff (all 8 P0 + key P1/P2 fixes):
+- Collects & stores official hourly market_values.json alongside marketplace.json (lossless)
+- Preserves vendor sellPrice from itemDetailMap.json
+- Exact MWI Tick Ladder for BOTH +0 (1x) and +1..+20 enhanced gear (5x)
+- Per-unit integer floor tax: floor(a * (1 - tax) + 1e-9)
+- Market Band Regime Engine (regime_epoch hard cut + band_schedule same-state filter + 48h patch shield)
+- band_limits clamping when ±10% band ON; r_if_band_returns veto when band OFF
+- Reference-price (marketValues / mid) trend, volatility (std * sqrt(24)), and shock Z-score (no bid-ask bounce)
+- Price-conditional directional flow (lam_a, lam_b) + cumulative flow curve export for real-time JS UI
+- Quantity-accumulating zero-lookahead Track B (7h step, kappa_hat & r_fail_hat, hard-dropped cross-regime windows)
+- front_share(tau_h, login_h), P_win|buy <= P_rt|buy, P_win == 0 when r_net <= 0, E[r] <= r_net
+- Exact 24-bar V_24h, 5%-volume SPIKE_ASK rule, missing-hour gap telemetry & band-return deviation monitor
 """
 
 from __future__ import annotations
@@ -33,10 +34,10 @@ from typing import Any
 
 
 # ---------------------------------------------------------------------------
-# 1. Exact MWI Discrete Tick Ladder (0 / 1,780 violations verified on live API)
+# 1. Exact MWI Discrete Tick Ladder (+0: 1x, +1..+20: 5x) & Per-Unit Tax
 # ---------------------------------------------------------------------------
 
-def get_mwi_step_up(p: int) -> int:
+def _base_step(p: int) -> int:
     p = int(p)
     if p < 400:
         return 1
@@ -69,48 +70,72 @@ def get_mwi_step_up(p: int) -> int:
     return 30 * scale
 
 
-def step_up_1(p: int) -> int:
-    p = max(1, int(p))
-    return p + get_mwi_step_up(p)
-
-
-def step_down_1(p: int) -> int:
+def get_mwi_step_up(p: int, enh: int = 0) -> int:
     p = int(p)
-    if p <= 1:
+    if enh <= 0:
+        return _base_step(p)
+    if p < 100:
         return 1
-    s = get_mwi_step_up(p - 1)
-    return max(1, p - s)
+    if p < 200:
+        return 2
+    if p < 400:
+        return 5
+    if p < 800:
+        return 10
+    if p < 1000:
+        return 20
+    return 5 * _base_step(p)
 
 
-def align_tick_floor(x: float) -> int:
-    """Largest valid MWI tick <= x (at least 1)."""
+def step_up_1(p: int, enh: int = 0) -> int:
+    p = max(1, int(p))
+    s = get_mwi_step_up(p, enh)
+    return (p // s + 1) * s
+
+
+def step_down_1(p: int, enh: int = 0) -> int:
+    q = int(p) - 1
+    if q < 1:
+        return 1
+    s = get_mwi_step_up(q, enh)
+    return max(1, (q // s) * s)
+
+
+def align_tick_floor(x: float, enh: int = 0) -> int:
     v = int(math.floor(x))
     if v <= 1:
         return 1
-    if v < 400:
-        return v
-    s = get_mwi_step_up(v)
+    s = get_mwi_step_up(v, enh)
     return max(1, (v // s) * s)
 
 
-def align_tick_ceil(x: float) -> int:
-    """Smallest valid MWI tick >= x (at least 1)."""
-    if x <= 1:
-        return 1
-    v = int(math.ceil(x))
-    if v < 400:
-        return v
-    s = get_mwi_step_up(v)
-    rem = v % s
-    if rem == 0:
-        return v
-    cand = v + (s - rem)
-    # Check boundary crossing
-    return cand
+def align_tick_ceil(x: float, enh: int = 0) -> int:
+    v = align_tick_floor(x, enh)
+    return v if v >= x else step_up_1(v, enh)
+
+
+def net_sale(a: int, tax_rate: float) -> int:
+    """MWI floors market tax per unit."""
+    return math.floor(a * (1.0 - tax_rate) + 1e-9)
+
+
+def front_share(tau_h: float, login_h: float) -> float:
+    """Fraction of time an order remains at top of book under exponential undercut rate 1/tau_h."""
+    tau_h = max(0.05, float(tau_h))
+    login_h = max(0.05, float(login_h))
+    x = login_h / tau_h
+    return (1.0 - math.exp(-x)) / x
+
+
+def band_limits(value: float, band: float, enh: int = 0, vendor: int = 0) -> tuple[int, int]:
+    """MWI tradable price band [lo, hi] around official hourly market value."""
+    hi = align_tick_ceil(value * (1.0 + band), enh)
+    lo = align_tick_floor(value / (1.0 + band), enh)
+    return max(int(vendor), step_down_1(lo, enh)), step_up_1(hi, enh)
 
 
 # ---------------------------------------------------------------------------
-# 2. Utilities
+# 2. Utilities & Regime Schedule
 # ---------------------------------------------------------------------------
 
 def clamp(x: float, lo: float, hi: float) -> float:
@@ -163,13 +188,119 @@ def bucket_index(pair_key: str, num_buckets: int = 32) -> int:
     return int.from_bytes(h[:2], "big") % num_buckets
 
 
+class Regimes:
+    """band_schedule: [{"from": iso|unix, "band": 0.10 | null}, ...]; regime_epoch: hard cut."""
+
+    def __init__(self, schedule: list[dict[str, Any]] | None, epoch: int | None):
+        parsed = []
+        for x in (schedule or []):
+            t0 = parse_epoch(x.get("from"))
+            if t0 is not None:
+                b = x.get("band")
+                parsed.append((t0, float(b) if b is not None else None))
+        self.seg = sorted(parsed, key=lambda t: t[0])
+        self.epoch = epoch or 0
+
+    def at(self, ts: int) -> tuple[int, float | None]:
+        cur: tuple[int, float | None] = (0, None) if not self.seg else (0, self.seg[0][1])
+        for t0, b in self.seg:
+            if ts >= t0:
+                cur = (t0, b)
+        return cur
+
+    def same(self, t0: int, t1: int, now: int) -> bool:
+        """True iff [t0, t1] is after regime_epoch, crosses no band switch, and matches today's band state."""
+        a, b = self.at(t0), self.at(t1)
+        return t0 >= self.epoch and a == b and b[1] == self.at(now)[1]
+
+
+def build_flow_curve_and_query(
+    ts: list[int],
+    rows: list[tuple[int, int, float | None, float | None]],
+    v_delta: list[float],
+    u_pre: list[float | None],
+    fair_fn,
+    ok: list[bool],
+    window: int = 48,
+) -> tuple[list[list[float]], list[list[float]], int]:
+    """
+    Aggregate price-conditional directional flow over the last `window` same-state bars
+    (strictly excluding first bar after any >90m gap).
+    Returns compact sorted curves (ask_pts, bid_pts, hours) where each entry is [ratio, hourly_units]
+    rounded onto 0.005 ratio bins so the frontend can evaluate exact price-conditional flow live!
+    """
+    ask_bins: dict[float, float] = {}
+    bid_bins: dict[float, float] = {}
+    hours = 0
+    for k in range(len(ts) - 1, 0, -1):
+        if not ok[k] or ts[k] - ts[k - 1] > 5400:
+            continue
+        if hours >= window:
+            break
+        hours += 1
+        a0, b0 = rows[k - 1][0], rows[k - 1][1]
+        if u_pre[k] is None or a0 <= 0 or b0 <= 0 or v_delta[k] <= 0.0:
+            continue
+        f0, _ = fair_fn(k - 1)
+        if not f0 or f0 <= 0:
+            continue
+        ra = round((a0 / f0) * 200.0) / 200.0
+        rb = round((b0 / f0) * 200.0) / 200.0
+        va = v_delta[k] * u_pre[k]
+        vb = v_delta[k] * (1.0 - u_pre[k])
+        if va > 0.0:
+            ask_bins[ra] = ask_bins.get(ra, 0.0) + va
+        if vb > 0.0:
+            bid_bins[rb] = bid_bins.get(rb, 0.0) + vb
+
+    if hours == 0:
+        return [], [], 0
+
+    ask_pts = [[r, round(val / hours, 3)] for r, val in sorted(ask_bins.items())]
+    bid_pts = [[r, round(val / hours, 3)] for r, val in sorted(bid_bins.items())]
+    return ask_pts, bid_pts, hours
+
+
+def price_conditional_flow(
+    ts: list[int],
+    rows: list[tuple[int, int, float | None, float | None]],
+    v_delta: list[float],
+    u_pre: list[float | None],
+    fair_fn,
+    a_eff: int,
+    b_eff: int,
+    ok: list[bool],
+    window: int = 48,
+    eps: float = 0.02,
+) -> tuple[float, float, int]:
+    la = lb = 0.0
+    hours = 0
+    for k in range(len(ts) - 1, 0, -1):
+        if not ok[k] or ts[k] - ts[k - 1] > 5400:
+            continue
+        if hours >= window:
+            break
+        hours += 1
+        a0, b0 = rows[k - 1][0], rows[k - 1][1]
+        if u_pre[k] is None or a0 <= 0 or b0 <= 0:
+            continue
+        f0, f1 = fair_fn(k - 1)
+        if not f0 or not f1:
+            continue
+        if a0 / f0 >= (1.0 - eps) * (a_eff / f1):
+            la += v_delta[k] * u_pre[k]
+        if b0 / f0 <= (1.0 + eps) * (b_eff / f1):
+            lb += v_delta[k] * (1.0 - u_pre[k])
+    return (la / hours, lb / hours, hours) if hours else (0.0, 0.0, 0)
+
+
 # ---------------------------------------------------------------------------
-# 3. Network Fetchers (ETag + Lossless Raw Storage)
+# 3. Network Fetchers (ETag + Lossless Raw Storage with market_values.json)
 # ---------------------------------------------------------------------------
 
 def fetch_json_with_etag(url: str, etag: str | None = None, timeout: int = 25) -> tuple[int, dict[str, Any] | None, str | None]:
     headers = {
-        "User-Agent": "MWI-Market-Flipper/2.1 (+https://github.com)",
+        "User-Agent": "MWI-Market-Flipper/2.2 (+https://github.com)",
         "Accept": "application/json",
     }
     if etag:
@@ -193,8 +324,10 @@ def load_or_refresh_item_catalog(data_dir: Path, item_detail_url: str, force: bo
     if cache_path.exists() and not force:
         try:
             cached = json.loads(cache_path.read_text(encoding="utf-8"))
-            if now - int(cached.get("fetched_at", 0)) < 86400 * 3 and cached.get("items"):
-                return cached["items"]
+            items = cached.get("items", {})
+            sample_val = next(iter(items.values()), {}) if items else {}
+            if now - int(cached.get("fetched_at", 0)) < 86400 * 3 and items and "sp" in sample_val:
+                return items
         except Exception:
             pass
 
@@ -210,6 +343,7 @@ def load_or_refresh_item_catalog(data_dir: Path, item_detail_url: str, force: bo
                     "n": detail.get("name", hrid.replace("/items/", "").replace("_", " ").title()),
                     "c": cat.replace("/item_categories/", ""),
                     "r": bool(hrid.endswith("_refined")),
+                    "sp": int(detail.get("sellPrice", 0) or 0),
                 }
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             cache_path.write_text(
@@ -228,11 +362,10 @@ def load_or_refresh_item_catalog(data_dir: Path, item_detail_url: str, force: bo
     return {}
 
 
-def collect_snapshot(data_dir: Path, marketplace_url: str) -> tuple[bool, int | None]:
+def collect_snapshot(data_dir: Path, marketplace_url: str, market_values_url: str | None = None) -> tuple[bool, int | None]:
     """
-    Fetch marketplace.json with ETag, deduplicate by official api timestamp,
+    Fetch marketplace.json (with ETag) + market_values.json, deduplicate by official api_ts,
     and append lossless raw JSON line to data/raw/YYYY-MM-DD.jsonl.gz.
-    Returns (saved_new_snapshot, latest_api_ts).
     """
     state_path = data_dir / "collector_state.json"
     state: dict[str, Any] = {}
@@ -263,21 +396,33 @@ def collect_snapshot(data_dir: Path, marketplace_url: str) -> tuple[bool, int | 
         print(f"[collect] Unchanged api_ts={api_ts} (last_api_ts={last_api_ts}), skipping write.")
         return False, int(last_api_ts)
 
+    # Fetch official hourly market_values.json; never lose marketplace snapshot if this fails
+    mv_url = market_values_url or marketplace_url.replace("marketplace.json", "market_values.json")
+    values = None
+    values_version = None
+    try:
+        _, vp, _ = fetch_json_with_etag(mv_url)
+        if isinstance(vp, dict):
+            values = vp.get("marketItemValues")
+            values_version = vp.get("marketValuesVersion")
+    except Exception as exc:
+        print(f"[warn] market_values.json failed: {exc}", file=sys.stderr)
+
     fetched_at = int(time.time())
     day_str = datetime.fromtimestamp(api_ts, tz=timezone.utc).strftime("%Y-%m-%d")
     raw_dir = data_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
     day_file = raw_dir / f"{day_str}.jsonl.gz"
 
-    # Lossless record: preserve exact raw marketData (undefined vs 0 vs -1)
     record = {
         "api_ts": api_ts,
         "fetched_at": fetched_at,
         "marketData": market_data,
+        "marketValues": values,
+        "marketValuesVersion": values_version,
     }
     line = (json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
 
-    # Append cleanly (rewrite day file to guarantee deduplication by api_ts inside the day file)
     existing_records: dict[int, bytes] = {}
     if day_file.exists():
         with gzip.open(day_file, "rb") as f:
@@ -304,9 +449,10 @@ def collect_snapshot(data_dir: Path, marketplace_url: str) -> tuple[bool, int | 
         "last_api_ts": api_ts,
         "last_etag": new_etag,
         "last_fetched_at": fetched_at,
+        "last_values_version": values_version,
     })
     state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    print(f"[collect] Saved new snapshot api_ts={api_ts} to {day_file.name} ({len(existing_records)} snapshots today)")
+    print(f"[collect] Saved api_ts={api_ts} (values={'OK' if values else 'NONE'}) to {day_file.name} ({len(existing_records)} today)")
     return True, api_ts
 
 
@@ -315,7 +461,6 @@ def load_raw_snapshots(data_dir: Path, retention_days: int = 30) -> list[dict[st
     if not raw_dir.exists():
         return []
     files = sorted(raw_dir.glob("*.jsonl.gz"))
-    # Keep slightly more than retention_days when reading so t-24h unrolling has full context
     if len(files) > retention_days + 2:
         files = files[-(retention_days + 2):]
 
@@ -331,7 +476,11 @@ def load_raw_snapshots(data_dir: Path, retention_days: int = 30) -> list[dict[st
                     ts = int(obj.get("api_ts", obj.get("timestamp", 0)))
                     md = obj.get("marketData")
                     if ts > 0 and isinstance(md, dict):
-                        by_ts[ts] = {"api_ts": ts, "marketData": md}
+                        by_ts[ts] = {
+                            "api_ts": ts,
+                            "marketData": md,
+                            "marketValues": obj.get("marketValues"),
+                        }
         except Exception as exc:
             print(f"[warn] Error reading {fp.name}: {exc}", file=sys.stderr)
 
@@ -344,7 +493,7 @@ def load_raw_snapshots(data_dir: Path, retention_days: int = 30) -> list[dict[st
 
 
 # ---------------------------------------------------------------------------
-# 4. Volume Mode Detection & Anti-Echo Unrolling (v2.1 Section 1.3)
+# 4. Volume Mode Detection & Incremental Trade Extraction
 # ---------------------------------------------------------------------------
 
 def detect_volume_mode(
@@ -352,11 +501,6 @@ def detect_volume_mode(
     series_by_pair: dict[str, list[tuple[int, int, float | None, float | None]]],
     override: str = "AUTO",
 ) -> tuple[str, dict[str, Any]]:
-    """
-    3-snapshot unbiased detector:
-    For all pairs where v[t-2] == 0 and v[t-1] > 0 (and consecutive gaps ~1h),
-    measure rho_drop = P(v[t] < v[t-1] | v[t-2] == 0, v[t-1] > 0).
-    """
     if override in ("1h_INCREMENTAL", "24h_ROLLING"):
         return override, {"source": "override", "samples": 0, "rho_drop": None}
 
@@ -370,7 +514,6 @@ def detect_volume_mode(
         for i in range(2, n):
             dt1 = timestamps[i - 1] - timestamps[i - 2]
             dt2 = timestamps[i] - timestamps[i - 1]
-            # Verify ~hourly spacing (30 min .. 2.5 hr)
             if not (1800 <= dt1 <= 9000 and 1800 <= dt2 <= 9000):
                 continue
             v_prev2 = rows[i - 2][3] or 0.0
@@ -390,7 +533,6 @@ def detect_volume_mode(
     elif rho <= 0.05:
         mode = "24h_ROLLING"
     else:
-        # Intermediate zone (rare): lean toward 1h if mostly dropping, else conservative
         mode = "1h_INCREMENTAL" if rho >= 0.25 else "24h_ROLLING"
 
     return mode, {"source": "auto_3snap", "samples": denom, "rho_drop": round(rho, 4)}
@@ -400,7 +542,6 @@ def find_idx_closest_24h_ago(timestamps: list[int], idx: int) -> int | None:
     target = timestamps[idx] - 86400
     best_j: int | None = None
     best_diff = 10**9
-    # timestamps are sorted ascending; scan backward from idx-1
     for j in range(idx - 1, -1, -1):
         diff = abs(timestamps[j] - target)
         if diff < best_diff:
@@ -408,7 +549,7 @@ def find_idx_closest_24h_ago(timestamps: list[int], idx: int) -> int | None:
             best_j = j
         if timestamps[j] < target - 5400:
             break
-    if best_j is not None and best_diff <= 5400:  # within ±1.5h
+    if best_j is not None and best_diff <= 5400:
         return best_j
     return None
 
@@ -418,11 +559,6 @@ def compute_incremental_trades(
     rows: list[tuple[int, int, float | None, float | None]],
     volume_mode: str,
 ) -> tuple[list[float], list[float | None]]:
-    """
-    Produce clean per-period incremental proxy (v_delta, p_delta) for all downstream modules.
-    Strictly handles v <= 0 even if p is present (e.g. bag_of_10_cowbells).
-    Eliminates 24h expiry infinite echo & applies SNR smoothing when volume_mode == '24h_ROLLING'.
-    """
     n = len(timestamps)
     v_delta = [0.0] * n
     p_delta: list[float | None] = [None] * n
@@ -435,23 +571,18 @@ def compute_incremental_trades(
                 p_delta[i] = float(p_raw)
         return v_delta, p_delta
 
-    # 24h_ROLLING anti-echo unrolling
     for i in range(n):
         a_i, b_i, p_i, v_i_raw = rows[i]
         v_i = float(v_i_raw) if (v_i_raw is not None and v_i_raw > 0) else 0.0
         p_valid = float(p_i) if (p_i is not None and p_i > 0 and v_i > 0) else None
-
         if i == 0:
-            # First snapshot in archive: cannot unroll, treat conservatively as initial observation
             if v_i > 0 and p_valid is not None:
                 v_delta[0] = v_i / 24.0
                 p_delta[0] = p_valid
             continue
-
         _, _, p_prev_raw, v_prev_raw = rows[i - 1]
         v_prev = float(v_prev_raw) if (v_prev_raw is not None and v_prev_raw > 0) else 0.0
         p_prev = float(p_prev_raw) if (p_prev_raw is not None and p_prev_raw > 0 and v_prev > 0) else None
-
         j24 = find_idx_closest_24h_ago(timestamps, i)
         v_exp = v_delta[j24] if j24 is not None else 0.0
         p_exp = p_delta[j24] if j24 is not None else None
@@ -462,20 +593,13 @@ def compute_incremental_trades(
             vd = max(v_i - v_prev, dv_raw)
         elif v_i == v_prev and v_i > 0 and p_valid is not None and p_prev is not None and p_valid != p_prev:
             vd = max(1.0, v_exp)
-        elif v_i < v_prev:
-            # Old trade expired: strictly require residual >= max(1, 0.15 * v_exp)
-            if dv_raw >= max(1.0, 0.15 * v_exp):
-                vd = float(round(dv_raw))
-            else:
-                vd = 0.0
+        elif v_i < v_prev and dv_raw >= max(1.0, 0.15 * v_exp):
+            vd = float(round(dv_raw))
 
         if vd <= 0.0 or p_valid is None:
-            v_delta[i] = 0.0
-            p_delta[i] = None
             continue
 
         v_delta[i] = vd
-        # Unroll average price with SNR smoothing
         if p_prev is not None:
             exp_term = (p_exp * v_exp) if (p_exp is not None and v_exp > 0) else 0.0
             p_unroll = (p_valid * v_i - p_prev * v_prev + exp_term) / vd
@@ -485,8 +609,7 @@ def compute_incremental_trades(
             lo_bound = min(lows) * 0.85 if lows else p_valid * 0.85
             hi_bound = max(highs) * 1.15 if highs else p_valid * 1.15
             p_clipped = clamp(p_unroll, lo_bound, hi_bound)
-
-            spread_ref = max(1.0, float(a_i - b_i)) if (a_i > 0 and b_i > 0 and a_i > b_i) else max(1.0, p_valid * 0.02)
+            spread_ref = max(1.0, float(a_i - b_i)) if (a_i > b_i > 0) else max(1.0, p_valid * 0.02)
             noise_scale = (0.5 * (v_i + v_prev)) / spread_ref
             w_snr = (vd * vd) / (vd * vd + noise_scale * noise_scale)
             p_delta[i] = w_snr * p_clipped + (1.0 - w_snr) * p_valid
@@ -497,8 +620,22 @@ def compute_incremental_trades(
 
 
 # ---------------------------------------------------------------------------
-# 5. Track B Backtest & Kish Pairwise Overlap ESS (v2.1 Sections 3.2 - 3.3)
+# 5. Track B v2.2 — Quantity-Accumulating Zero-Lookahead Backtest
 # ---------------------------------------------------------------------------
+
+EMPTY_BT: dict[str, Any] = {
+    "n_windows": 0,
+    "n_eff": 0.0,
+    "n_eff_buy": 0.0,
+    "p_buy_hat": 0.0,
+    "p_rt_given_buy_hat": 0.0,
+    "p_win_given_buy_hat": 0.0,
+    "r_bt_given_buy": 0.0,
+    "w_buy_sum": 0.0,
+    "kappa_hat": 0.70,
+    "r_fail_hat": None,
+}
+
 
 def run_track_b_backtest(
     timestamps: list[int],
@@ -506,368 +643,294 @@ def run_track_b_backtest(
     v_delta: list[float],
     p_delta: list[float | None],
     u_pre: list[float | None],
-    p_ref_now: float | None,
-    v_24h_now: float,
+    vwap24: list[float | None],
     tax_rate: float,
-    mode: str,  # "front" or "queue"
+    mode: str,
     half_life_hours: float,
-    regime_epoch_ts: int | None,
-) -> dict[str, float]:
+    regimes: Regimes,
+    ok: list[bool],
+    phi_eff: float,
+    slot_budget: float,
+    enh: int,
+) -> dict[str, Any]:
     """
-    Strict no-lookahead 24h rolling backtest (step 6h).
-    Returns weighted counts, pairwise-overlap Kish N_eff, and conditional win/return stats.
+    Zero-lookahead 24h backtest (step 7h to rotate across all clock hours):
+    - Drops any window crossing regime_epoch or band_schedule switches
+    - Accumulates partial fill quantities against Q0 computed strictly at t0
+    - Outputs dimensionless kappa_hat (fraction of initial r0 realized) and r_fail_hat
     """
     n = len(timestamps)
-    if n < 3:
-        return {
-            "n_windows": 0,
-            "n_eff": 0.0,
-            "n_eff_buy": 0.0,
-            "p_buy_hat": 0.0,
-            "p_rt_given_buy_hat": 0.0,
-            "p_win_given_buy_hat": 0.0,
-            "r_bt_given_buy": 0.0,
-            "w_buy_sum": 0.0,
-        }
+    if n < 8:
+        return dict(EMPTY_BT)
 
     t_now = timestamps[-1]
-    keep_tax = 1.0 - tax_rate
-    horizon_sec = 86400      # 24h
-    buy_window_sec = 43200   # 12h
-    step_sec = 21600         # 6h
-
-    # Precompute directional volumes per bar
-    v_sell_to_bid = [0.0] * n
-    v_buy_to_ask = [0.0] * n
+    buy_h, hor, step = 43200, 86400, 7 * 3600
+    v_sb = [0.0] * n
+    v_ba = [0.0] * n
+    cum = [0.0] * (n + 1)
+    cnt = [0] * (n + 1)
     for i in range(n):
+        cum[i + 1] = cum[i] + (v_delta[i] if ok[i] else 0.0)
+        cnt[i + 1] = cnt[i] + (1 if ok[i] else 0)
         if v_delta[i] > 0.0 and u_pre[i] is not None:
-            v_sell_to_bid[i] = v_delta[i] * (1.0 - u_pre[i])
-            v_buy_to_ask[i] = v_delta[i] * u_pre[i]
+            v_sb[i] = v_delta[i] * (1.0 - u_pre[i])
+            v_ba[i] = v_delta[i] * u_pre[i]
 
-    # Pick window starts spaced by >= 6h, requiring t0 + 24h <= t_now
-    window_starts: list[int] = []
-    last_picked_ts = -10**12
-    for i in range(n):
-        t0 = timestamps[i]
-        if t0 + horizon_sec > t_now:
-            break
-        if t0 - last_picked_ts >= step_sec - 1800:  # allow minor cron jitter
-            window_starts.append(i)
-            last_picked_ts = t0
+    wts: list[float] = []
+    tms: list[int] = []
+    w_sum = w_buy = w_rt = k_sum = f_sum = 0.0
+    last = -10**12
+    lo_i = 0
 
-    if not window_starts:
-        return {
-            "n_windows": 0,
-            "n_eff": 0.0,
-            "n_eff_buy": 0.0,
-            "p_buy_hat": 0.0,
-            "p_rt_given_buy_hat": 0.0,
-            "p_win_given_buy_hat": 0.0,
-            "r_bt_given_buy": 0.0,
-            "w_buy_sum": 0.0,
-        }
-
-    # Base queue threshold decoupled from user C_slot (Carbon final sign-off note #2)
-    queue_vol_thresh = 1.0 + 0.15 * max(0.0, v_24h_now)
-    front_vol_thresh = max(1.0, 0.02 * max(0.0, v_24h_now) / 24.0)
-
-    weights_total: list[float] = []
-    times_total: list[int] = []
-
-    w_total_sum = 0.0
-    w_buy_sum = 0.0
-    w_rt_sum = 0.0
-    w_win_sum = 0.0
-    w_ret_buy_sum = 0.0
-
-    for i0 in window_starts:
-        a0, b0, _, _ = rows[i0]
-        if a0 <= 0 or b0 <= 0 or a0 <= b0:
-            continue
-
-        if mode == "front":
-            b_ord = step_up_1(b0)
-            a_init = step_down_1(a0)
-        else:
-            b_ord = b0
-            a_init = a0
-
-        if keep_tax * a_init <= b_ord:
-            continue
-
+    for i0 in range(n):
         t0 = timestamps[i0]
-        age_hours = max(0.0, (t_now - t0) / 3600.0)
-        w = 0.5 ** (age_hours / max(18.0, half_life_hours))
-        # Soft Regime Reset: pre-epoch backtest windows downweighted to 5%
-        if regime_epoch_ts is not None and t0 < regime_epoch_ts:
-            w *= 0.05
+        if t0 + hor > t_now:
+            break
+        if t0 - last < step - 1800:
+            continue
+        if not regimes.same(t0, t0 + hor, t_now):
+            continue
+        last = t0
 
-        weights_total.append(w)
-        times_total.append(t0)
-        w_total_sum += w
+        while timestamps[lo_i] <= t0 - 86400:
+            lo_i += 1
+        bars = cnt[i0 + 1] - cnt[lo_i]
+        if bars < 6:
+            continue
+        v24 = (cum[i0 + 1] - cum[lo_i]) * min(4.0, 24.0 / bars)
+        a0, b0 = rows[i0][0], rows[i0][1]
+        if not (a0 > b0 > 0):
+            continue
 
-        # Step 2: Buy Fill in (t0, t0 + 12h]
-        buy_idx: int | None = None
-        cum_sell_to_bid = 0.0
+        front = (mode == "front")
+        b_ord = step_up_1(b0, enh) if front else b0
+        a_init = step_down_1(a0, enh) if front else a0
+        if net_sale(a_init, tax_rate) <= b_ord or b_ord > slot_budget:
+            continue
+
+        r0 = (net_sale(a_init, tax_rate) - b_ord) / b_ord
+        q0 = min(int(slot_budget // b_ord), max(1, math.floor(0.10 * v24)))
+        if q0 <= 0:
+            continue
+
+        w = 0.5 ** (max(0.0, (t_now - t0) / 3600.0) / max(18.0, half_life_hours))
+        wts.append(w)
+        tms.append(t0)
+        w_sum += w
+
+        # Buy phase: accumulate partial fills up to q0 within 12h
+        got, bi = 0.0, None
         for j in range(i0 + 1, n):
-            tj = timestamps[j]
-            if tj > t0 + buy_window_sec + 1800:
+            if timestamps[j] > t0 + buy_h + 1800:
                 break
-            aj, bj, _, _ = rows[j]
-            b_prev = rows[j - 1][1]
-            # (i) Ask dropped <= B_ord
-            if aj > 0 and aj <= b_ord:
-                buy_idx = j
+            aj, bp = rows[j][0], rows[j - 1][1]
+            if 0 < aj <= b_ord:
+                got = float(q0)
+            elif v_delta[j] > 0.0 and p_delta[j] is not None and p_delta[j] <= b_ord:
+                got += phi_eff * v_delta[j]
+            elif 0 < bp <= b_ord:
+                got += phi_eff * v_sb[j]
+            bi = j
+            if got >= q0:
+                got = float(q0)
                 break
-            # (ii) Incremental trade average <= B_ord
-            if v_delta[j] > 0.0 and p_delta[j] is not None and p_delta[j] <= b_ord:
-                buy_idx = j
-                break
-            if mode == "front":
-                # (iii) Thick-book directional volume when front-running previous bid
-                if b_prev > 0 and b_prev < b_ord and v_sell_to_bid[j] >= front_vol_thresh:
-                    buy_idx = j
-                    break
-            else:
-                # (iv) Queue mode cumulative sell-to-bid volume
-                if b_prev > 0 and b_prev <= b_ord:
-                    cum_sell_to_bid += v_sell_to_bid[j]
-                    if cum_sell_to_bid >= queue_vol_thresh:
-                        buy_idx = j
-                        break
 
-        if buy_idx is None:
-            continue  # NoFill
+        if bi is None or got < max(1.0, 0.05 * q0):
+            continue
 
-        w_buy_sum += w
+        f_fill = got / q0
+        w_buy += w * f_fill
 
-        # Step 3: Sell Fill in (buy_idx, t0 + 24h] with strict next-bar repricing
-        a_buy_bar = rows[buy_idx][0]
+        # Sell phase: next-bar safe repricing + quantity accumulation up to got
+        a_buy_bar = rows[bi][0]
         if a_buy_bar > 0:
-            a_ord = step_down_1(a_buy_bar) if mode == "front" else a_buy_bar
-            if keep_tax * a_ord <= b_ord:
-                a_ord = align_tick_ceil(b_ord / keep_tax)
+            a_ord = step_down_1(a_buy_bar, enh) if front else a_buy_bar
+            if net_sale(a_ord, tax_rate) <= b_ord:
+                a_ord = align_tick_ceil(b_ord / (1.0 - tax_rate), enh)
         else:
             a_ord = a_init
 
-        sold_naturally = False
-        realized_ret = 0.0
-        cum_buy_to_ask = 0.0
-        end_idx = buy_idx
-
-        for k in range(buy_idx + 1, n):
-            tk = timestamps[k]
-            if tk > t0 + horizon_sec + 1800:
+        left, cash, end_idx = got, 0.0, bi
+        for k in range(bi + 1, n):
+            if timestamps[k] > t0 + hor + 1800:
                 break
             end_idx = k
-            ak, bk, _, _ = rows[k]
-            a_prev = rows[k - 1][0]
-
-            # Evaluate fill against a_ord set BEFORE bar k (strictly zero same-bar lookahead)
-            hit_sell = False
-            if bk > 0 and bk >= a_ord:
-                hit_sell = True
+            ak, bk, ap = rows[k][0], rows[k][1], rows[k - 1][0]
+            out = 0.0
+            if bk >= a_ord:
+                out = left
             elif v_delta[k] > 0.0 and p_delta[k] is not None and p_delta[k] >= a_ord:
-                hit_sell = True
-            elif mode == "front":
-                if a_prev > 0 and a_prev > a_ord and v_buy_to_ask[k] >= front_vol_thresh:
-                    hit_sell = True
-            else:
-                if a_prev > 0 and a_prev >= a_ord:
-                    cum_buy_to_ask += v_buy_to_ask[k]
-                    if cum_buy_to_ask >= queue_vol_thresh:
-                        hit_sell = True
-
-            if hit_sell:
-                sold_naturally = True
-                realized_ret = (keep_tax * a_ord - b_ord) / b_ord
+                out = phi_eff * v_delta[k]
+            elif ap >= a_ord:
+                out = phi_eff * v_ba[k]
+            out = min(left, out)
+            left -= out
+            cash += out * ((net_sale(a_ord, tax_rate) - b_ord) / b_ord)
+            if left <= 1e-9:
                 break
-
-            # End-of-bar safe dynamic repricing: takes effect starting at k + 1 ONLY
-            if ak > 0 and ak < a_ord:
-                cand = step_down_1(ak) if mode == "front" else ak
-                if keep_tax * cand > b_ord:
+            # End-of-bar safe dynamic repricing (applies starting k + 1 ONLY)
+            if 0 < ak < a_ord:
+                cand = step_down_1(ak, enh) if front else ak
+                if net_sale(cand, tax_rate) > b_ord:
                     a_ord = cand
 
-        if sold_naturally:
-            w_rt_sum += w
-        else:
-            # Step 4: Forced exit at t0 + 24h (anti-fake-bid protected)
-            a_end, b_end, _, _ = rows[end_idx]
-            ref = p_ref_now if (p_ref_now is not None and p_ref_now > 0) else float(b_ord)
-            if b_end <= 0:
-                realized_ret = -0.25  # Liquidity drought heavy penalty
-            elif b_end < 0.50 * ref:
-                # Fake lowball bid at exit: discount from min(a_end, ref)
-                liq_anchor = min(float(a_end), ref) if a_end > 0 else ref
-                liq_price = 0.85 * liq_anchor
-                realized_ret = (keep_tax * liq_price - b_ord) / b_ord
+        g_sold = 1.0 - (left / got)
+        w_rt += w * f_fill * g_sold
+        if g_sold > 0.0:
+            avg_realized = cash / (got * g_sold)
+            k_sum += w * f_fill * g_sold * clamp(avg_realized / r0, 0.0, 1.0)
+        if g_sold < 1.0:
+            a_e, b_e = rows[end_idx][0], rows[end_idx][1]
+            ref_t0 = vwap24[i0] or float(b_ord)
+            if b_e <= 0:
+                rf = -0.25
+            elif b_e < 0.50 * ref_t0:
+                liq_anchor = min(float(a_e), ref_t0) if a_e > 0 else ref_t0
+                rf = ((1.0 - tax_rate) * 0.85 * liq_anchor - b_ord) / b_ord
             else:
-                realized_ret = (keep_tax * b_end - b_ord) / b_ord
+                rf = ((1.0 - tax_rate) * b_e - b_ord) / b_ord
+            f_sum += w * f_fill * (1.0 - g_sold) * rf
 
-        if realized_ret > 0.0:
-            w_win_sum += w
-        w_ret_buy_sum += w * realized_ret
+    m = len(wts)
+    if m == 0 or w_sum <= 0.0:
+        return dict(EMPTY_BT)
 
-    # Pairwise overlap kernel Kish ESS (v2.1 Section 3.3)
-    m = len(weights_total)
-    if m == 0 or w_total_sum <= 0.0:
-        n_eff = 0.0
-    else:
-        denom = 0.0
-        for idx_a in range(m):
-            wa = weights_total[idx_a]
-            ta = times_total[idx_a]
-            denom += wa * wa
-            for idx_b in range(idx_a + 1, m):
-                dt_h = abs(times_total[idx_b] - ta) / 3600.0
-                if dt_h >= 24.0:
-                    break  # sorted ascending
-                kernel = 1.0 - (dt_h / 24.0)
-                denom += 2.0 * wa * weights_total[idx_b] * kernel
-        n_eff = (w_total_sum * w_total_sum) / denom if denom > 0.0 else 0.0
+    den = 0.0
+    for x in range(m):
+        den += wts[x] * wts[x]
+        for y in range(x + 1, m):
+            dt_h = (tms[y] - tms[x]) / 3600.0
+            if dt_h >= 24.0:
+                break
+            den += 2.0 * wts[x] * wts[y] * (1.0 - dt_h / 24.0)
 
-    # Carbon final sign-off guard #1: prevent 0 * NaN = NaN when w_buy_sum == 0
-    p_buy_hat = (w_buy_sum / w_total_sum) if w_total_sum > 0.0 else 0.0
-    n_eff_buy = n_eff * p_buy_hat
-    p_rt_given_buy_hat = (w_rt_sum / w_buy_sum) if w_buy_sum > 0.0 else 0.0
-    p_win_given_buy_hat = (w_win_sum / w_buy_sum) if w_buy_sum > 0.0 else 0.0
-    r_bt_given_buy = (w_ret_buy_sum / w_buy_sum) if w_buy_sum > 0.0 else 0.0
-
+    n_eff = (w_sum * w_sum) / den if den > 0.0 else 0.0
+    pb = w_buy / w_sum
+    prt = (w_rt / w_buy) if w_buy > 0.0 else 0.0
     return {
         "n_windows": m,
         "n_eff": n_eff,
-        "n_eff_buy": n_eff_buy,
-        "p_buy_hat": p_buy_hat,
-        "p_rt_given_buy_hat": p_rt_given_buy_hat,
-        "p_win_given_buy_hat": p_win_given_buy_hat,
-        "r_bt_given_buy": r_bt_given_buy,
-        "w_buy_sum": w_buy_sum,
+        "n_eff_buy": n_eff * pb,
+        "p_buy_hat": pb,
+        "p_rt_given_buy_hat": prt,
+        "p_win_given_buy_hat": prt,
+        "r_bt_given_buy": 0.0,
+        "w_buy_sum": w_buy,
+        "kappa_hat": (k_sum / w_rt) if w_rt > 0.0 else 0.70,
+        "r_fail_hat": (f_sum / (w_buy - w_rt)) if (w_buy - w_rt) > 1e-9 else None,
     }
 
 
 # ---------------------------------------------------------------------------
-# 6. Full v2.1 Pair Scoring Pipeline
+# 6. Full v2.2 Economic Evaluation & Scoring Pipeline
 # ---------------------------------------------------------------------------
 
 def evaluate_mode_economics(
+    b_now: int,
     b_eff: int,
     a_eff: int,
     tax_rate: float,
     is_queue: bool,
-    f_balance: float,
     f_liq: float,
-    l_freq: float,
     m_trend: float,
     m_vol: float,
     sigma_24h: float,
-    fake_bid_flag: bool,
-    illiquid_wide_flag: bool,
-    bt: dict[str, float],
+    bt: dict[str, Any],
     v_24h: float,
-    g_24h: float,
+    lam_a: float,
+    lam_b: float,
+    phi: float,
+    login_h: float,
     slot_budget: float,
     patch_shield: bool,
+    band_hi_if_returns: int | None = None,
+    same_state_hours: int = 99,
 ) -> dict[str, Any]:
-    keep_tax = 1.0 - tax_rate
-    r_net = (keep_tax * a_eff - b_eff) / b_eff if b_eff > 0 else -1.0
+    r_band = (
+        (net_sale(min(a_eff, band_hi_if_returns), tax_rate) - b_eff) / b_eff
+        if (band_hi_if_returns is not None and b_eff > 0) else None
+    )
+    r_net = (net_sale(a_eff, tax_rate) - b_eff) / b_eff if b_eff > 0 else -1.0
 
-    i_fake = 0.15 if fake_bid_flag else 1.0
-    i_queue = 0.45 if is_queue else 1.0
-
-    # Prior Fill & Conditional Win (v2.1 Section 3.1.4)
-    spread_decay = math.exp(-max(0.0, r_net - 0.25) * 2.0)
-    p_fill_prior = 0.90 * (max(0.0, f_balance) ** 0.50) * (max(0.0, f_liq) ** 0.50) * spread_decay * i_fake * i_queue
-    if illiquid_wide_flag:
-        p_fill_prior = min(p_fill_prior, 0.08)
-
-    if r_net <= 0.0:
-        f_spread_mono = 0.0
-    else:
-        f_spread_mono = 1.0 / (1.0 + math.exp(-40.0 * (r_net - 0.03)))
-
-    p_win_given_buy_prior = clamp((0.45 + 0.50 * f_spread_mono) * m_trend * m_vol, 0.05, 0.95)
-
-    # Empirical Bayes Shrinkage (v2.1 Section 3.3)
-    n_eff = bt["n_eff"]
-    n_eff_buy = bt["n_eff_buy"]
-    p_buy = (8.0 * p_fill_prior + n_eff * bt["p_buy_hat"]) / (8.0 + n_eff)
-    p_rt_given_buy = (6.0 * 0.80 + n_eff_buy * bt["p_rt_given_buy_hat"]) / (6.0 + n_eff_buy)
-    p_win_given_buy = (6.0 * p_win_given_buy_prior + n_eff_buy * bt["p_win_given_buy_hat"]) / (6.0 + n_eff_buy)
-
-    p_win = p_buy * p_win_given_buy
-    p_roundtrip = p_buy * p_rt_given_buy
-
-    # Unbiased Expected Return E[r | buy] (v2.1 Section 4.1)
-    l_prior = max(tax_rate, 1.5 * sigma_24h)
-    e_r_prior = p_win_given_buy_prior * r_net - (1.0 - p_win_given_buy_prior) * l_prior
-    e_r = (4.0 * e_r_prior + n_eff_buy * bt["r_bt_given_buy"]) / (4.0 + n_eff_buy)
-
-    # Capacity & integer unit check (v2.1 Section 4.2)
+    f_eff = phi * (0.45 if is_queue else 1.0)
     cap_frac = 0.05 if patch_shield else 0.10
-    flow_frac = 0.06 if patch_shield else 0.12
-    min_r_net = 0.025 if patch_shield else 0.0
+    over_budget = (b_eff > slot_budget) or (b_eff <= 0)
+    q_deploy = 0 if (over_budget or v_24h <= 0.0) else int(min(slot_budget // b_eff, max(1, math.floor(cap_frac * v_24h))))
 
-    if b_eff > slot_budget or b_eff <= 0:
-        q_deploy = 0
-        over_budget = True
-    else:
-        over_budget = False
-        q_mkt = max(1, int(math.floor(cap_frac * v_24h))) if v_24h > 0 else 0
-        q_deploy = min(int(slot_budget // b_eff), q_mkt)
+    p_buy0 = (1.0 - math.exp(-f_eff * lam_b * 12.0 / q_deploy)) if (q_deploy > 0 and lam_b > 0.0) else 0.0
+    p_sell0 = (1.0 - math.exp(-f_eff * lam_a * 12.0 / q_deploy)) if (q_deploy > 0 and lam_a > 0.0) else 0.0
 
-    c_deploy = float(q_deploy * b_eff)
+    n_eff = float(bt["n_eff"])
+    n_eff_buy = float(bt["n_eff_buy"])
+    p_buy = (8.0 * p_buy0 + n_eff * bt["p_buy_hat"]) / (8.0 + n_eff)
+    p_rt = ((6.0 * p_sell0 + n_eff_buy * bt["p_rt_given_buy_hat"]) / (6.0 + n_eff_buy)) * min(1.0, m_trend) * m_vol
 
-    # Renewal-reward TurnsPerDay (v2.1 Section 4.2)
-    if p_buy <= 0.0 or c_deploy <= 0.0 or g_24h <= 0.0:
-        turns_per_day = 0.0
-    else:
-        sell_rate = 0.5 + 1.7 * l_freq
-        cycle_days = p_buy * ((p_rt_given_buy / sell_rate) + (1.0 - p_rt_given_buy) * 1.0) + (1.0 - p_buy) * 0.5
-        turns_renewal = p_buy / max(0.05, cycle_days)
-        turns_cap = (flow_frac * g_24h) / max(1.0, c_deploy)
-        turns_per_day = clamp(min(turns_renewal, turns_cap), 0.0, 2.5)
+    n_rt = n_eff_buy * bt["p_rt_given_buy_hat"]
+    n_fail = n_eff_buy - n_rt
+    kappa = (4.0 * 0.70 + n_rt * bt["kappa_hat"]) / (4.0 + n_rt)
+    rf0 = ((1.0 - tax_rate) * b_now - b_eff) / b_eff - 0.5 * sigma_24h if b_eff > 0 else -0.25
+    rf_hat = bt["r_fail_hat"] if bt["r_fail_hat"] is not None else rf0
+    r_fail = (4.0 * rf0 + n_fail * rf_hat) / (4.0 + n_fail)
 
-    # Hard Negative-EV Veto (v2.1 Section 4.1)
-    veto_neg_ev = (e_r <= 0.0) or (r_net <= min_r_net)
-    if veto_neg_ev or q_deploy <= 0:
-        est_daily_gp = 0.0
-        flip_score = 0.0
-    else:
-        est_daily_gp = c_deploy * e_r * turns_per_day
-        y_slot = est_daily_gp / max(1.0, slot_budget)
-        s_gp = 1.0 - math.exp(-y_slot / 0.04)
+    p_win_given_buy = p_rt if r_net > 0.0 else 0.0
+    p_win = p_buy * p_win_given_buy
+    p_roundtrip = p_buy * p_rt
+    e_r = min(r_net, p_rt * kappa * r_net + (1.0 - p_rt) * r_fail)
+
+    min_r = 0.025 if patch_shield else 0.0
+    veto = (
+        (same_state_hours < 12)
+        or (e_r <= 0.0)
+        or (r_net <= min_r)
+        or (r_band is not None and r_band <= 0.0)
+    )
+
+    turns_per_day = 0.0
+    est_daily_gp = 0.0
+    flip_score = 0.0
+    if q_deploy > 0 and lam_a > 0.0 and lam_b > 0.0:
+        cycle_h = (q_deploy / (f_eff * lam_b)) + (q_deploy / (f_eff * lam_a)) + login_h
+        turns_per_day = 24.0 / max(0.25, cycle_h)
+    if not veto and q_deploy > 0 and turns_per_day > 0.0:
+        est_daily_gp = turns_per_day * q_deploy * b_eff * kappa * r_net
+        # Conservative lower confidence bound on P_win for ranking (Opus P1)
+        p_win_lcb = max(0.0, p_win - 0.84 * math.sqrt(max(0.0, p_win * (1.0 - p_win)) / (6.0 + n_eff)))
+        s_gp = 1.0 - math.exp(-(est_daily_gp / max(1.0, slot_budget)) / 0.04)
         s_roi = 1.0 - math.exp(-max(0.0, e_r) / 0.08)
-        flip_score = 100.0 * (0.35 * p_win + 0.35 * s_gp + 0.15 * s_roi + 0.15 * f_liq)
+        flip_score = 100.0 * (0.35 * p_win_lcb + 0.35 * s_gp + 0.15 * s_roi + 0.15 * f_liq)
 
     return {
         "mode": "queue" if is_queue else "front",
         "b_eff": int(b_eff),
         "a_eff": int(a_eff),
         "r_net": round(r_net, 5),
-        "p_fill_prior": round(p_fill_prior, 4),
-        "p_win_given_buy_prior": round(p_win_given_buy_prior, 4),
-        "e_r_prior": round(e_r_prior, 5),
+        "r_if_band_returns": round(r_band, 5) if r_band is not None else None,
         "p_buy": round(p_buy, 4),
-        "p_rt_given_buy": round(p_rt_given_buy, 4),
+        "p_rt_given_buy": round(p_rt, 4),
         "p_win_given_buy": round(p_win_given_buy, 4),
         "p_win": round(p_win, 4),
         "p_roundtrip": round(p_roundtrip, 4),
         "e_r": round(e_r, 5),
+        "kappa": round(kappa, 3),
+        "r_fail": round(r_fail, 4),
+        "lam_a": round(lam_a, 2),
+        "lam_b": round(lam_b, 2),
         "n_windows": int(bt["n_windows"]),
         "n_eff": round(n_eff, 2),
         "n_eff_buy": round(n_eff_buy, 2),
         "p_buy_hat": round(bt["p_buy_hat"], 4),
         "p_rt_given_buy_hat": round(bt["p_rt_given_buy_hat"], 4),
         "p_win_given_buy_hat": round(bt["p_win_given_buy_hat"], 4),
-        "r_bt_given_buy": round(bt["r_bt_given_buy"], 5),
+        "kappa_hat": round(bt["kappa_hat"], 4),
+        "r_fail_hat": round(bt["r_fail_hat"], 4) if bt["r_fail_hat"] is not None else None,
+        "r_bt_given_buy": 0.0,
         "q_deploy": int(q_deploy),
-        "c_deploy": int(c_deploy),
+        "c_deploy": int(q_deploy * b_eff),
         "turns_per_day": round(turns_per_day, 3),
         "est_daily_gp": round(est_daily_gp, 1),
         "flip_score": round(flip_score, 2),
         "over_budget": over_budget,
-        "veto_neg_ev": veto_neg_ev,
+        "veto_neg_ev": veto,
     }
 
 
@@ -876,9 +939,7 @@ def compute_all_scores(
     catalog: dict[str, dict[str, Any]],
     config: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[int, dict[str, Any]]]:
-    """
-    Pure stateless scoring engine: raw_snapshots -> (meta, latest_scores, history_buckets).
-    """
+    """Pure stateless v2.2 scoring engine: raw_snapshots -> (meta, latest_scores, history_buckets)."""
     if not snapshots:
         raise ValueError("No raw snapshots available to score.")
 
@@ -888,12 +949,45 @@ def compute_all_scores(
     t_first = timestamps[0]
     span_hours = max(0.0, (t_now - t_first) / 3600.0)
 
+    # Gap telemetry (Opus Section 1 & 2.1)
+    expected_snapshots = int(round(span_hours)) + 1
+    missing_hours = max(0, expected_snapshots - n)
+    gap_timestamps = [timestamps[i] for i in range(1, n) if (timestamps[i] - timestamps[i - 1]) > 5400]
+
     default_tax = float(config.get("default_tax_rate", 0.04))
     special_taxes: dict[str, float] = {k: float(v) for k, v in config.get("special_tax_rates", {}).items()}
     slot_budget = float(config.get("default_slot_budget", 100_000_000))
-    regime_epoch_ts = parse_epoch(config.get("regime_epoch"))
-    patch_shield = (regime_epoch_ts is not None) and (0 <= (t_now - regime_epoch_ts) < 48 * 3600)
     num_buckets = int(config.get("history_buckets", 32))
+    login_h = float(config.get("login_interval_h", 4.0))
+    tau_h = float(config.get("tau_undercut_h", 3.0))
+    phi = front_share(tau_h, login_h)
+
+    regime_epoch_ts = parse_epoch(config.get("regime_epoch"))
+    regimes = Regimes(config.get("band_schedule"), regime_epoch_ts)
+    seg_from, band_now = regimes.at(t_now)
+    last_switch = max(regime_epoch_ts or 0, seg_from)
+    patch_shield = (last_switch > 0) and (0 <= (t_now - last_switch) < 48 * 3600)
+    ok = [regimes.same(t - 3600, t, t_now) for t in timestamps]
+    same_state_bar_count = sum(1 for x in ok if x)
+
+    # Deviation monitor: fraction of +0 traded items where |p/val - 1| > 12% (detects when 10% band returns)
+    dev_total = dev_gt12 = 0
+    latest_md = snapshots[-1]["marketData"]
+    latest_mv = snapshots[-1].get("marketValues") or {}
+    if latest_mv:
+        for item_id, enh_map in latest_md.items():
+            d0 = enh_map.get("0") if isinstance(enh_map, dict) else None
+            if not isinstance(d0, dict):
+                continue
+            v0 = d0.get("v")
+            p0 = d0.get("p")
+            if v0 and float(v0) > 0 and p0 and float(p0) > 0:
+                mv_arr = latest_mv.get(item_id.replace("/items/", ""))
+                if mv_arr and len(mv_arr) > 0 and mv_arr[0]:
+                    dev_total += 1
+                    if abs(float(p0) / float(mv_arr[0]) - 1.0) > 0.12:
+                        dev_gt12 += 1
+    pct_dev_gt12 = round(dev_gt12 / dev_total, 4) if dev_total > 0 else None
 
     # Build aligned per-pair series across all snapshots
     all_pairs: set[str] = set()
@@ -925,19 +1019,17 @@ def compute_all_scores(
                 rows.append((-1, -1, None, 0.0))
         series_by_pair[pair_key] = rows
 
-    # Detect 1h vs 24h volume mode
     volume_mode, vol_diag = detect_volume_mode(
         timestamps, series_by_pair, override=str(config.get("volume_mode_override", "AUTO"))
     )
 
-    # Cold start stage label (v2.1 Section 6)
-    if n < 3 or span_hours < 3.0:
+    if same_state_bar_count < 12:
         stage = "COLLECTING"
-        stage_label = "資料累積中 (<3h)"
-    elif span_hours < 48.0:
+        stage_label = f"同狀態累積中 ({same_state_bar_count}/12h)"
+    elif same_state_bar_count < 48:
         stage = "WARMING"
         stage_label = "暖機期 (短線)"
-    elif span_hours < 14 * 24.0:
+    elif same_state_bar_count < 14 * 24:
         stage = "ACTIVE_7D"
         stage_label = "運作中 (7日)"
     else:
@@ -949,18 +1041,13 @@ def compute_all_scores(
         b: {"timestamps": timestamps, "series": {}} for b in range(num_buckets)
     }
 
-    t_24h_cut = t_now - 86400
-    t_7d_cut = t_now - 7 * 86400
-
     for pair_key in sorted(all_pairs):
         item_id, enh_str = pair_key.rsplit("#", 1)
         enh = int(enh_str)
         rows = series_by_pair[pair_key]
         a_now, b_now, p_now_raw, v_now_raw = rows[-1]
 
-        # Skip pairs that have never had any valid listing at latest snapshot AND no history
-        has_any_valid = any((r[0] > 0 or r[1] > 0) for r in rows)
-        if not has_any_valid:
+        if not any((r[0] > 0 or r[1] > 0) for r in rows):
             continue
 
         tax_rate = special_taxes.get(item_id, default_tax)
@@ -969,11 +1056,11 @@ def compute_all_scores(
         item_name = cat_info.get("n", item_id.replace("/items/", "").replace("_", " ").title())
         item_cat = cat_info.get("c", "unknown")
         is_refined = bool(cat_info.get("r", item_id.endswith("_refined")))
+        vendor_price = int(cat_info.get("sp", 0) or 0)
 
-        # Step A: Incremental volume & price proxy
         v_delta, p_delta = compute_incremental_trades(timestamps, rows, volume_mode)
 
-        # Save compact lossless history into bucket (keep points where a/b changed or v_delta > 0, plus first & last)
+        # Save compact lossless history into bucket
         b_idx = bucket_index(pair_key, num_buckets)
         compact_pts: list[list[Any]] = []
         prev_ab: tuple[int, int] | None = None
@@ -992,39 +1079,37 @@ def compute_all_scores(
                 prev_ab = (ai, bi)
         buckets[b_idx]["series"][pair_key] = compact_pts
 
-        # Step B: Pre-period anchored u_pre
+        # Pre-period anchored u_pre
         u_pre: list[float | None] = [None] * n
         for i in range(n):
             if v_delta[i] > 0.0 and p_delta[i] is not None:
-                if i > 0 and rows[i - 1][0] > 0 and rows[i - 1][1] > 0 and rows[i - 1][0] > rows[i - 1][1]:
+                if i > 0 and rows[i - 1][0] > rows[i - 1][1] > 0:
                     a_anc, b_anc = rows[i - 1][0], rows[i - 1][1]
-                elif rows[i][0] > 0 and rows[i][1] > 0 and rows[i][0] > rows[i][1]:
+                elif rows[i][0] > rows[i][1] > 0:
                     a_anc, b_anc = rows[i][0], rows[i][1]
                 else:
                     a_anc, b_anc = -1, -1
                 if a_anc > b_anc > 0:
                     u_pre[i] = clamp((p_delta[i] - b_anc) / max(1.0, float(a_anc - b_anc)), 0.0, 1.0)
 
-        # Step C: 7d & 24h aggregations
-        idx_7d = [i for i in range(n) if timestamps[i] >= t_7d_cut]
-        idx_24h = [i for i in range(n) if timestamps[i] >= t_24h_cut]
+        # Same-state bar indices (exact 168 / 24 bars, fixing v2.1 >= 25-bar bug)
+        idx_7d = [i for i in range(n) if ok[i]][-168:]
+        idx_24h = [i for i in range(n) if ok[i]][-24:]
         n_7d = max(1, len(idx_7d))
 
-        # 7d time-decayed weighted median P_ref (3-day half-life)
+        # 7d time-decayed weighted median P_ref
         ref_vals: list[float] = []
         ref_wts: list[float] = []
         for i in idx_7d:
             if v_delta[i] > 0.0 and p_delta[i] is not None:
                 age_h = max(0.0, (t_now - timestamps[i]) / 3600.0)
-                w_decay = 0.5 ** (age_h / 72.0)
                 ref_vals.append(p_delta[i])
-                ref_wts.append(w_decay * v_delta[i])
-
+                ref_wts.append((0.5 ** (age_h / 72.0)) * v_delta[i])
         p_ref = weighted_median(ref_vals, ref_wts)
         total_v_7d = sum(v_delta[i] for i in idx_7d)
         active_hours_7d = sum(1 for i in idx_7d if v_delta[i] > 0.0)
 
-        # V_24h & G_24h
+        # V_24h & G_24h (strictly same-state, exact 24 bars)
         if volume_mode == "24h_ROLLING":
             v_24h = float(v_now_raw) if (v_now_raw is not None and v_now_raw > 0) else 0.0
             p_for_g = float(p_now_raw) if (p_now_raw is not None and p_now_raw > 0) else (p_ref or 0.0)
@@ -1032,36 +1117,25 @@ def compute_all_scores(
         elif volume_mode == "1h_INCREMENTAL":
             v_24h_raw_sum = sum(v_delta[i] for i in idx_24h)
             g_24h_raw_sum = sum(v_delta[i] * (p_delta[i] or 0.0) for i in idx_24h if p_delta[i] is not None)
-            hours_covered_24 = max(1.0, min(24.0, (timestamps[idx_24h[-1]] - timestamps[idx_24h[0]]) / 3600.0 + 1.0)) if idx_24h else 1.0
-            scale_24 = min(4.0, 24.0 / hours_covered_24) if n < 24 else 1.0
+            scale_24 = min(4.0, 24.0 / max(1, len(idx_24h)))
             v_24h = v_24h_raw_sum * scale_24
             g_24h = g_24h_raw_sum * scale_24
         else:
-            # UNKNOWN_CONSERVATIVE (< 3 snapshots): never inflate single snapshot by 4x
             v_24h = float(v_now_raw) if (v_now_raw is not None and v_now_raw > 0) else 0.0
             p_for_g = float(p_now_raw) if (p_now_raw is not None and p_now_raw > 0) else (p_ref or 0.0)
             g_24h = v_24h * p_for_g
 
-        # 7d average daily volume for Shock Z-Score
-        days_7d = max(1.0 / 24.0, min(7.0, (t_now - timestamps[idx_7d[0]]) / 86400.0 + (1.0 / 24.0))) if idx_7d else 1.0
+        days_7d = max(1.0, len(idx_7d)) / 24.0
         v_7d_daily_avg = total_v_7d / days_7d if total_v_7d > 0 else 0.0
 
-        # Orderbook churn over 7d
-        churn_cnt = 0
-        for k_pos in range(1, len(idx_7d)):
-            i_cur = idx_7d[k_pos]
-            i_prv = idx_7d[k_pos - 1]
-            if rows[i_cur][0] != rows[i_prv][0] or rows[i_cur][1] != rows[i_prv][1]:
-                churn_cnt += 1
+        churn_cnt = sum(
+            1 for kp in range(1, len(idx_7d))
+            if rows[idx_7d[kp]][0] != rows[idx_7d[kp - 1]][0] or rows[idx_7d[kp]][1] != rows[idx_7d[kp - 1]][1]
+        )
         l_churn = churn_cnt / max(1, len(idx_7d) - 1) if len(idx_7d) > 1 else 0.0
+        l_freq = math.sqrt(clamp(active_hours_7d / max(1.0, min(168.0, float(n_7d))), 0.0, 1.0))
 
-        # Effective 7d active-hours ratio (normalize by actual collected hours up to 168)
-        denom_7d_hours = max(1.0, min(168.0, float(n_7d)))
-        l_freq = math.sqrt(clamp(active_hours_7d / denom_7d_hours, 0.0, 1.0))
-
-        # Two-sided balance F_balance (v2.1 Section 3.1.1)
-        w_vol_sum = 0.0
-        s_bid_num = 0.0
+        w_vol_sum = s_bid_num = 0.0
         for i in idx_7d:
             if v_delta[i] > 0.0 and u_pre[i] is not None:
                 wv = math.log1p(v_delta[i])
@@ -1069,19 +1143,15 @@ def compute_all_scores(
                 s_bid_num += wv * (1.0 - u_pre[i])
         if w_vol_sum > 0.0:
             s_bid = clamp(s_bid_num / w_vol_sum, 0.0, 1.0)
-            s_ask = 1.0 - s_bid
-            f_balance = (4.0 * s_bid * s_ask) ** 0.65
+            f_balance = (4.0 * s_bid * (1.0 - s_bid)) ** 0.65
         else:
             s_bid = 0.5
-            s_ask = 0.5
             f_balance = min(0.20, 0.25 * l_churn)
 
-        # Unit-damped liquidity F_liq (v2.1 Section 3.1.2)
         l_gp_raw = clamp((math.log10(max(1.0, g_24h)) - 5.5) / 3.0, 0.0, 1.0)
         l_gp_adj = l_gp_raw * min(1.0, math.log1p(max(0.0, v_24h)) / math.log1p(10.0))
         f_liq = clamp(0.50 * l_gp_adj + 0.35 * l_freq + 0.15 * l_churn, 0.0, 1.0)
 
-        # Price series for trend, volatility & Shock Z-Score
         trade_prices_7d = [p_delta[i] for i in idx_7d if v_delta[i] > 0.0 and p_delta[i] is not None]
         p_7d = (
             sum(p_delta[i] * v_delta[i] for i in idx_7d if v_delta[i] > 0.0 and p_delta[i] is not None) / total_v_7d
@@ -1091,69 +1161,57 @@ def compute_all_scores(
         if v_24h_inc_sum > 0.0:
             p_24h = sum(p_delta[i] * v_delta[i] for i in idx_24h if v_delta[i] > 0.0 and p_delta[i] is not None) / v_24h_inc_sum
         elif trade_prices_7d:
-            # Carbon v2.1 NaN guard: fall back to last valid trade price
             p_24h = trade_prices_7d[-1]
         else:
             p_24h = None
 
-        # Volatility sigma_7d & sigma_24h
-        log_rets: list[float] = []
-        for k_pos in range(1, len(trade_prices_7d)):
-            if trade_prices_7d[k_pos - 1] > 0 and trade_prices_7d[k_pos] > 0:
-                log_rets.append(math.log(trade_prices_7d[k_pos] / trade_prices_7d[k_pos - 1]))
+        # P0-8: Reference price series (official marketValues when >=6 bars, else mid; NEVER trade VWAP)
+        mv_key = item_id.replace("/items/", "")
+        ref_px: dict[int, float] = {}
+        for i in idx_7d:
+            arr = (snapshots[i].get("marketValues") or {}).get(mv_key)
+            if arr and enh < len(arr) and arr[enh]:
+                ref_px[i] = float(arr[enh])
+        if len(ref_px) < 6:
+            ref_px = {i: (rows[i][0] + rows[i][1]) * 0.5 for i in idx_7d if rows[i][0] > 0 and rows[i][1] > 0}
+
+        log_rets = [math.log(ref_px[i] / ref_px[i - 1]) for i in idx_7d if (i in ref_px and (i - 1) in ref_px)]
         if len(log_rets) >= 2:
             mean_lr = sum(log_rets) / len(log_rets)
             var_lr = sum((x - mean_lr) ** 2 for x in log_rets) / (len(log_rets) - 1)
             sigma_bar = math.sqrt(var_lr)
             sigma_7d = clamp(sigma_bar * math.sqrt(min(24.0, float(len(log_rets)))), 0.01, 0.50)
-            sigma_24h = clamp(sigma_bar * math.sqrt(6.0), 0.01, 0.35)
+            sigma_24h = clamp(sigma_bar * math.sqrt(24.0), 0.01, 0.35)
         else:
             sigma_7d = 0.03
             sigma_24h = 0.03
 
-        # Anti-Trap flags (v2.1 Section 2)
+        # Anti-trap flags (with P1 5% volume threshold on SPIKE_ASK)
         flags: list[str] = []
-        illiquid_wide = False
-        fake_bid = False
-        spike_ask = False
-
-        if a_now > 0 and b_now > 0 and a_now > b_now:
+        illiquid_wide = fake_bid = spike_ask = False
+        if a_now > b_now > 0:
             if total_v_7d <= 0.0 and (a_now / b_now) > 1.30:
                 illiquid_wide = True
                 flags.append("ILLIQUID_WIDE_SPREAD")
-
             if p_ref is not None and p_ref > 0:
                 if b_now < 0.65 * p_ref or ((a_now / b_now) > 2.0 and s_bid < 0.15):
                     fake_bid = True
                     flags.append("FAKE_BID")
-
-                max_p_24h = max((p_delta[i] for i in idx_24h if v_delta[i] > 0.0 and p_delta[i] is not None), default=0.0)
-                if a_now > 1.35 * p_ref and max_p_24h < 1.20 * p_ref:
+                v_all_24 = sum(v_delta[i] for i in idx_24h)
+                v_hi_24 = sum(v_delta[i] for i in idx_24h if p_delta[i] is not None and p_delta[i] >= 1.20 * p_ref)
+                if a_now > 1.35 * p_ref and v_hi_24 < 0.05 * v_all_24:
                     spike_ask = True
                     flags.append("SPIKE_ASK")
 
-        a_capped = int(min(a_now, align_tick_floor(1.15 * p_ref))) if (spike_ask and p_ref and a_now > 0) else a_now
+        a_capped = int(min(a_now, align_tick_floor(1.15 * p_ref, enh))) if (spike_ask and p_ref and a_now > 0) else a_now
 
-        # Trend & Live Crash Detection (v2.1 Section 3.1.3)
-        mid_now = (a_now + b_now) * 0.5 if (a_now > 0 and b_now > 0) else (float(a_now) if a_now > 0 else float(b_now))
-        if p_24h is not None and p_7d is not None and p_7d > 0:
-            g_7d = (p_24h - p_7d) / p_7d
-        else:
-            # Fallback to mid price drift if no trades yet
-            mids_7d = [(rows[i][0] + rows[i][1]) * 0.5 for i in idx_7d if rows[i][0] > 0 and rows[i][1] > 0]
-            g_7d = ((mid_now - mids_7d[0]) / mids_7d[0]) if (mids_7d and mids_7d[0] > 0 and mid_now > 0) else 0.0
-
-        # 24h trade price drift
-        tp_24h = [p_delta[i] for i in idx_24h if v_delta[i] > 0.0 and p_delta[i] is not None]
-        if len(tp_24h) >= 2 and tp_24h[0] > 0:
-            g_24h_price = (tp_24h[-1] - tp_24h[0]) / tp_24h[0]
-        else:
-            g_24h_price = 0.0
-
-        if p_24h is not None and p_24h > 0 and a_capped > 0:
-            g_live = (a_capped - p_24h) / p_24h
-        else:
-            g_live = 0.0
+        # Reference-based Trend & Crash Detection
+        px = [ref_px[i] for i in idx_7d if i in ref_px]
+        px24 = [ref_px[i] for i in idx_24h if i in ref_px]
+        px_med = sorted(px)[len(px) // 2] if px else 0.0
+        g_7d = (px[-1] / px_med - 1.0) if (px and px_med > 0) else 0.0
+        g_24h_price = (px24[-1] / px24[0] - 1.0) if (len(px24) >= 2 and px24[0] > 0) else 0.0
+        g_live = ((a_capped - p_24h) / p_24h) if (p_24h is not None and p_24h > 0 and a_capped > 0) else 0.0
 
         worst_down = min(g_7d, 1.5 * g_24h_price, 1.5 * g_live)
         m_down = interp_clamped(worst_down, -0.12, -0.04, 0.35, 1.00)
@@ -1168,8 +1226,6 @@ def compute_all_scores(
         downtrend_crash = (worst_down <= -0.10) or (g_live <= -0.08)
         if downtrend_crash:
             flags.append("DOWNTREND_CRASH")
-
-        if downtrend_crash:
             trend_tag = "CRASH"
         elif m_down < 0.88:
             trend_tag = "DOWN"
@@ -1180,8 +1236,7 @@ def compute_all_scores(
         else:
             trend_tag = "SIDEWAYS"
 
-        # Layer 2 Regime Shift: Per-item Shock Z-Score adaptive half-life (v2.1 Section 5.2)
-        z_price = abs(math.log(mid_now / p_7d)) / max(0.03, sigma_7d) if (p_7d and p_7d > 0 and mid_now > 0) else 0.0
+        z_price = abs(math.log(px[-1] / px_med)) / max(0.03, sigma_7d) if (px and px_med > 0) else 0.0
         z_vol = max(0.0, math.log((v_24h + 1.0) / (v_7d_daily_avg + 1.0))) / 1.5 if (n >= 24 and v_7d_daily_avg >= 0) else 0.0
         z_shock = max(z_price, z_vol) if n >= 12 else 0.0
         regime_shock = z_shock > 2.5
@@ -1191,8 +1246,7 @@ def compute_all_scores(
         else:
             half_life_h = 168.0
 
-        # Volatility penalty M_vol
-        raw_nom_roi = ((keep_tax * a_capped - b_now) / b_now) if (a_capped > 0 and b_now > 0) else -1.0
+        raw_nom_roi = ((net_sale(a_capped, tax_rate) - b_now) / b_now) if (a_capped > 0 and b_now > 0) else -1.0
         if raw_nom_roi > 0 and sigma_24h > 2.0 * raw_nom_roi:
             m_vol = clamp(1.0 - 0.5 * ((sigma_24h / max(0.01, raw_nom_roi)) - 2.0) / 3.0, 0.50, 1.00)
         else:
@@ -1200,53 +1254,81 @@ def compute_all_scores(
         if regime_shock:
             m_vol = min(m_vol, 0.78)
 
-        # Patch Shield: temporarily filter low-volume gear (< 5 units/day)
         patch_shield_skip = patch_shield and (item_cat == "equipment") and (v_24h < 5.0)
         if patch_shield_skip:
             flags.append("PATCH_SHIELD_SKIP")
 
-        # Dual-Mode Evaluation (Front-run 1-Tick vs Queue 0-Tick)
-        tradable_now = (a_capped > 0 and b_now > 0 and a_capped > b_now)
+        # Official market value at latest snapshot
+        value_now = None
+        arr_now = latest_mv.get(mv_key)
+        if arr_now and enh < len(arr_now) and arr_now[enh]:
+            value_now = float(arr_now[enh])
+
+        tradable_now = (a_capped > b_now > 0)
         modes_out: dict[str, Any] = {}
         best_mode_obj: dict[str, Any] | None = None
+        flow_curve_out: dict[str, Any] | None = None
 
         if tradable_now:
-            b_front = step_up_1(b_now)
-            a_front = step_down_1(a_capped)
-            b_queue = b_now
-            a_queue = a_capped
+            b_front, a_front = step_up_1(b_now, enh), step_down_1(a_capped, enh)
+            b_q, a_q = b_now, a_capped
+            lim = band_limits(value_now, band_now or 0.10, enh, vendor_price) if value_now else None
+            if band_now is not None and lim is not None:
+                b_front, b_q = max(b_front, lim[0]), max(b_q, lim[0])
+                a_front, a_q = min(a_front, lim[1]), min(a_q, lim[1])
 
-            # Only run full 30-day backtest when at least one mode has positive net ROI or history >= 24h
-            front_pos = (keep_tax * a_front > b_front) and (a_front > b_front)
-            queue_pos = (keep_tax * a_queue > b_queue)
+            # Rolling 24h VWAP strictly causal (no lookahead)
+            vwap24: list[float | None] = []
+            pv = vv = 0.0
+            lo_i = 0
+            for i in range(n):
+                if v_delta[i] > 0.0 and p_delta[i] is not None:
+                    pv += p_delta[i] * v_delta[i]
+                    vv += v_delta[i]
+                while timestamps[lo_i] <= timestamps[i] - 86400:
+                    if v_delta[lo_i] > 0.0 and p_delta[lo_i] is not None:
+                        pv -= p_delta[lo_i] * v_delta[lo_i]
+                        vv -= v_delta[lo_i]
+                    lo_i += 1
+                vwap24.append((pv / vv) if vv > 1e-9 else None)
 
-            empty_bt = {
-                "n_windows": 0, "n_eff": 0.0, "n_eff_buy": 0.0,
-                "p_buy_hat": 0.0, "p_rt_given_buy_hat": 0.0,
-                "p_win_given_buy_hat": 0.0, "r_bt_given_buy": 0.0, "w_buy_sum": 0.0,
-            }
+            emv: list[float | None] = [None] * n
+            if value_now is not None:
+                for i in range(max(0, n - 200), n):
+                    arr_i = (snapshots[i].get("marketValues") or {}).get(mv_key)
+                    if arr_i and enh < len(arr_i) and arr_i[enh]:
+                        emv[i] = float(arr_i[enh])
 
-            bt_front = (
-                run_track_b_backtest(timestamps, rows, v_delta, p_delta, u_pre, p_ref, v_24h, tax_rate, "front", half_life_h, regime_epoch_ts)
-                if (front_pos and span_hours >= 24.0) else empty_bt
-            )
-            bt_queue = (
-                run_track_b_backtest(timestamps, rows, v_delta, p_delta, u_pre, p_ref, v_24h, tax_rate, "queue", half_life_h, regime_epoch_ts)
-                if (queue_pos and span_hours >= 24.0) else empty_bt
-            )
+            def fair_fn(i: int, _e=emv, _v=vwap24) -> tuple[float | None, float | None]:
+                if _e[i] and _e[-1]:
+                    return _e[i], _e[-1]
+                return _v[i], _v[-1]
 
-            eval_front = evaluate_mode_economics(
-                b_front, a_front, tax_rate, False, f_balance, f_liq, l_freq,
-                m_trend, m_vol, sigma_24h, fake_bid, illiquid_wide,
-                bt_front, v_24h, g_24h, slot_budget, patch_shield,
-            )
-            eval_queue = evaluate_mode_economics(
-                b_queue, a_queue, tax_rate, True, f_balance, f_liq, l_freq,
-                m_trend, m_vol, sigma_24h, fake_bid, illiquid_wide,
-                bt_queue, v_24h, g_24h, slot_budget, patch_shield,
-            )
+            fair_now = emv[-1] if emv[-1] else vwap24[-1]
+            ask_pts, bid_pts, fc_hours = build_flow_curve_and_query(timestamps, rows, v_delta, u_pre, fair_fn, ok)
+            if fc_hours > 0 and fair_now and fair_now > 0:
+                flow_curve_out = {"f": round(fair_now, 2), "h": fc_hours, "a": ask_pts, "b": bid_pts}
 
-            # Hard caps for risk flags
+            evs: list[dict[str, Any]] = []
+            for mode, b_e, a_e in (("front", b_front, a_front), ("queue", b_q, a_q)):
+                la, lb, hrs = price_conditional_flow(timestamps, rows, v_delta, u_pre, fair_fn, a_e, b_e, ok)
+                pos = (a_e > b_e) and (net_sale(a_e, tax_rate) > b_e)
+                bt = (
+                    run_track_b_backtest(
+                        timestamps, rows, v_delta, p_delta, u_pre, vwap24, tax_rate, mode,
+                        half_life_h, regimes, ok, phi * (0.45 if mode == "queue" else 1.0), slot_budget, enh
+                    )
+                    if (pos and span_hours >= 24.0) else dict(EMPTY_BT)
+                )
+                evs.append(
+                    evaluate_mode_economics(
+                        b_now, b_e, a_e, tax_rate, mode == "queue", f_liq, m_trend, m_vol, sigma_24h,
+                        bt, v_24h, la, lb, phi, login_h, slot_budget, patch_shield,
+                        lim[1] if (lim is not None and band_now is None) else None, hrs
+                    )
+                )
+            eval_front, eval_queue = evs
+
             for ev in (eval_front, eval_queue):
                 if patch_shield_skip:
                     ev["flip_score"] = 0.0
@@ -1261,13 +1343,14 @@ def compute_all_scores(
                     "n_eff_buy": ev["n_eff_buy"],
                     "p_buy_hat": ev["p_buy_hat"],
                     "p_rt_given_buy_hat": ev["p_rt_given_buy_hat"],
-                    "p_win_given_buy_hat": ev["p_win_given_buy_hat"],
-                    "r_bt_given_buy": ev["r_bt_given_buy"],
+                    "kappa_hat": ev["kappa_hat"],
+                    "r_fail_hat": ev["r_fail_hat"],
+                    "lam_a": ev["lam_a"],
+                    "lam_b": ev["lam_b"],
                 }
 
             modes_out = {"front": _compact_bt(eval_front), "queue": _compact_bt(eval_queue)}
 
-            # Choose higher EstDailyGP (tie-breaker: FlipScore, then front-run)
             if eval_queue["est_daily_gp"] > eval_front["est_daily_gp"] or (
                 eval_queue["est_daily_gp"] == eval_front["est_daily_gp"] and eval_queue["flip_score"] > eval_front["flip_score"]
             ):
@@ -1282,11 +1365,13 @@ def compute_all_scores(
             "name": item_name,
             "cat": item_cat,
             "refined": is_refined,
+            "sp": vendor_price,
             "tax": tax_rate,
             "bucket": b_idx,
             "a": a_now,
             "a_cap": a_capped,
             "b": b_now,
+            "mv": round(value_now, 1) if value_now is not None else None,
             "p": round(p_now_raw, 1) if p_now_raw is not None else None,
             "v": round(v_now_raw, 1) if v_now_raw is not None else 0.0,
             "p_ref": round(p_ref, 1) if p_ref is not None else None,
@@ -1310,11 +1395,11 @@ def compute_all_scores(
             "half_life_h": round(half_life_h, 1),
             "flags": flags,
             "nom_roi": round(raw_nom_roi, 5) if tradable_now else None,
+            "fc": flow_curve_out,
             "best": best_mode_obj,
             "modes": modes_out,
         })
 
-    # Sort descending by FlipScore, then EstDailyGP, then G_24h
     scored_items.sort(
         key=lambda x: (
             (x["best"]["flip_score"] if x["best"] else -1.0),
@@ -1325,29 +1410,35 @@ def compute_all_scores(
     )
 
     meta = {
-        "version": "2.1",
+        "version": "2.2",
         "generated_at": int(time.time()),
         "latest_api_ts": t_now,
         "first_api_ts": t_first,
         "snapshot_count": n,
+        "expected_snapshots": expected_snapshots,
+        "missing_hours": missing_hours,
+        "gap_count": len(gap_timestamps),
         "span_hours": round(span_hours, 2),
+        "same_state_hours": same_state_bar_count,
         "stage": stage,
         "stage_label": stage_label,
         "volume_mode": volume_mode,
         "volume_diag": vol_diag,
         "regime_epoch_ts": regime_epoch_ts,
+        "band_now": band_now,
+        "band_since_ts": seg_from,
+        "pct_deviating_gt_12pct": pct_dev_gt12,
+        "has_market_values": bool(latest_mv),
         "patch_shield": patch_shield,
         "default_slot_budget": int(slot_budget),
+        "login_interval_h": login_h,
+        "tau_undercut_h": tau_h,
         "total_pairs": len(scored_items),
         "recommended_count": sum(1 for x in scored_items if x["best"] and x["best"]["flip_score"] > 0),
         "history_buckets": num_buckets,
     }
 
-    latest_scores = {
-        "meta": meta,
-        "items": scored_items,
-    }
-    return meta, latest_scores, buckets
+    return meta, {"meta": meta, "items": scored_items}, buckets
 
 
 def write_outputs(out_dir: Path, meta: dict[str, Any], latest_scores: dict[str, Any], buckets: dict[int, dict[str, Any]]) -> None:
@@ -1355,9 +1446,7 @@ def write_outputs(out_dir: Path, meta: dict[str, Any], latest_scores: dict[str, 
     buckets_dir = out_dir / "history_buckets"
     buckets_dir.mkdir(parents=True, exist_ok=True)
 
-    (out_dir / "meta.json").write_text(
-        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "latest_scores.json").write_text(
         json.dumps(latest_scores, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
@@ -1368,7 +1457,7 @@ def write_outputs(out_dir: Path, meta: dict[str, Any], latest_scores: dict[str, 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="MWI Market Flipper Collector & v2.1 Scoring Engine")
+    parser = argparse.ArgumentParser(description="MWI Market Flipper Collector & v2.2 Scoring Engine")
     parser.add_argument("--config", default="config.json", help="Path to config.json")
     parser.add_argument("--data-dir", default="data", help="Directory for lossless raw snapshots & state")
     parser.add_argument("--out-dir", default="site/data", help="Output directory for frontend JSON files")
@@ -1377,14 +1466,13 @@ def main() -> int:
     parser.add_argument("--only-score-if-new", action="store_true", help="Exit immediately without scoring if no new API snapshot arrived")
     args = parser.parse_args()
 
-    config_path = Path(args.config)
-    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
     data_dir = Path(args.data_dir)
     out_dir = Path(args.out_dir)
 
     saved_new = False
     if not args.skip_fetch:
-        saved_new, _ = collect_snapshot(data_dir, config["marketplace_url"])
+        saved_new, _ = collect_snapshot(data_dir, config["marketplace_url"], config.get("market_values_url"))
 
     if args.only_score_if_new and not saved_new and not args.force_recompute:
         print("[score] --only-score-if-new: API unchanged, fast exit.")
@@ -1406,9 +1494,9 @@ def main() -> int:
     write_outputs(out_dir, meta, latest_scores, buckets)
     elapsed = time.time() - t0
     print(
-        f"[score] Done in {elapsed:.2f}s | snapshots={meta['snapshot_count']} "
-        f"| stage={meta['stage']} | vol_mode={meta['volume_mode']} "
-        f"| pairs={meta['total_pairs']} | positive_scored={meta['recommended_count']}"
+        f"[score] v2.2 Done in {elapsed:.2f}s | snaps={meta['snapshot_count']} (miss={meta['missing_hours']}) "
+        f"| same_state={meta['same_state_hours']}h | band={meta['band_now']} | mv={meta['has_market_values']} "
+        f"| pairs={meta['total_pairs']} | rec={meta['recommended_count']}"
     )
     return 0
 
