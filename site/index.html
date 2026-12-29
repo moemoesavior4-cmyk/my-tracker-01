@@ -144,6 +144,8 @@
   .score-box { display: inline-block; min-width: 44px; text-align: center; padding: 3px 7px; border-radius: 6px; font-family: var(--mono); font-weight: 800; font-size: 13px; }
   .copy-price { cursor: copy; border-bottom: 1px dotted var(--muted); }
   .copy-price:hover { color: var(--cyan); }
+  .copy-name { cursor: copy; border-radius: 4px; padding: 1px 3px; margin: -1px -3px; transition: background .12s, color .12s; }
+  .copy-name:hover { color: var(--cyan); background: rgba(56,217,232,.12); }
   .pagination { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; font-size: 12px; color: var(--muted); }
 
   .modal-bg {
@@ -786,6 +788,20 @@
     clearTimeout(showToast._t);
     showToast._t = setTimeout(() => el.classList.remove('show'), 2300);
   }
+  function escAttr(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function copyToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+    }
+  }
 
   // --- State ---
   let cloudMeta = null;
@@ -1150,7 +1166,7 @@
         <td>
           <div class="item-title">
             <button class="star-btn ${watchlist.has(it.key) ? 'on' : ''}" data-star="${it.key}">★</button>
-            <span>${it.name}</span>
+            <span class="copy-name" data-tip="點此列即可自動複製名稱「${escAttr(it.name.replace(/\s*★$/, ''))}」並同時開啟歷史走勢詳情！">${it.name}</span>
             ${it.enh > 0 ? `<span class="enh-tag">+${it.enh}</span>` : ''}
             ${taxTag} ${tmHtml} ${flagsHtml}
           </div>
@@ -1188,7 +1204,7 @@
     document.getElementById('detailModal').classList.add('open');
 
     document.getElementById('mTitle').innerHTML =
-      `${it.name} ${it.enh > 0 ? `<span class="enh-tag">+${it.enh} (5x階梯)</span>` : ''} <span class="pill">${CAT_LABELS[it.cat] || it.cat}</span> <span class="pill ${it.tax > 0.05 ? 'red' : ''}">稅率 ${Math.round(it.tax*100)}% (每件取整)</span>`;
+      `<span class="copy-name" data-copy-name="${escAttr(it.name.replace(/\s*★$/, ''))}" data-tip="點一下複製物品名稱">${it.name}</span> ${it.enh > 0 ? `<span class="enh-tag">+${it.enh} (5x階梯)</span>` : ''} <span class="pill">${CAT_LABELS[it.cat] || it.cat}</span> <span class="pill ${it.tax > 0.05 ? 'red' : ''}">稅率 ${Math.round(it.tax*100)}% (每件取整)</span>`;
     const limTxt = it.mv_live
       ? (() => { const [lo, hi] = bandLimits(it.mv_live, 0.10, it.enh, it.sp); return ` ｜ 官方估值 ${fmtExact(it.mv_live)}（±10% 區間 ${fmtExact(lo)}～${fmtExact(hi)}）`; })()
       : '';
@@ -1497,7 +1513,7 @@
         return `<div class="pos-card" data-uid="${tr.uid}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
-              <strong>${tr.name} ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</strong>
+              <strong><span class="copy-name" data-copy-name="${escAttr(tr.name.replace(/\s*★$/, ''))}" data-tip="點一下複製物品名稱">${tr.name}</span> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</strong>
               <span class="pill ${tr.stage === 'holding' ? 'green' : 'blue'}" style="margin-left:6px;">${tr.stage === 'holding' ? '已買到持有中' : '掛買排隊中'}</span>
             </div>
             <span class="muted mono" style="font-size:11px;">建倉 ${fmtTime(tr.created_at)} · 被壓 ${tr.undercuts || 0} 次</span>
@@ -1529,7 +1545,7 @@
           : (tr.realized_gp > 0 ? `<span class="pill green">獲利完銷</span>` : `<span class="pill red">虧損/砍倉</span>`);
         return `<tr>
           <td class="mono muted" style="font-size:11px;">${fmtTime(tr.closed_at)}</td>
-          <td><strong>${tr.name}</strong> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</td>
+          <td><strong><span class="copy-name" data-copy-name="${escAttr(tr.name.replace(/\s*★$/, ''))}" data-tip="點一下複製物品名稱">${tr.name}</span></strong> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</td>
           <td>${stPill}</td>
           <td class="mono">${fmtGP(tr.buy_price)} → ${tr.sell_price ? fmtGP(tr.sell_price) : '--'} × ${tr.qty}</td>
           <td class="mono ${tr.realized_gp > 0 ? 'pos' : (tr.realized_gp < 0 ? 'neg' : 'muted')}">${tr.status === 'nofill' ? '0' : `${fmtGP(tr.realized_gp)} (${fmtPct(tr.realized_roi, true)})`}</td>
@@ -1607,7 +1623,7 @@
     pBody.innerHTML = chosen.map((x, idx) => `
       <tr class="row-item" data-key="${x.it.key}">
         <td class="mono muted">#${idx + 1}</td>
-        <td><strong>${x.it.name}</strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''} ${x.it.tm && x.it.tm.anchored ? `<span class="flag-tag flag-purple">⚓${x.it.tm.label}</span>` : ''}</td>
+        <td><strong><span class="copy-name" data-tip="點此列即可自動複製名稱並同時開啟詳情">${x.it.name}</span></strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''} ${x.it.tm && x.it.tm.anchored ? `<span class="flag-tag flag-purple">⚓${x.it.tm.label}</span>` : ''}</td>
         <td class="mono">${x.best.mode === 'front' ? '<span class="pill blue">壓1檔</span>' : '<span class="pill amber">排隊</span>'} ${fmtGP(x.best.b_eff)} → ${fmtGP(x.best.a_eff)}</td>
         <td class="mono">${fmtGP(x.best.c_deploy)} <span class="muted">(${x.best.q_deploy} 件)</span></td>
         <td class="mono">${fmtPct(x.best.p_win)}</td>
@@ -1796,8 +1812,10 @@
   document.getElementById('btnNextPage').addEventListener('click', () => { currentPage++; renderBoard(); });
 
   document.body.addEventListener('click', (ev) => {
+    const copyNameEl = ev.target.closest('[data-copy-name]');
+    if (copyNameEl) { ev.stopPropagation(); copyToClipboard(copyNameEl.dataset.copyName); showToast(`已複製物品名稱：${copyNameEl.dataset.copyName}`); return; }
     const copyEl = ev.target.closest('[data-copy]');
-    if (copyEl) { ev.stopPropagation(); navigator.clipboard?.writeText(copyEl.dataset.copy); showToast(`已複製合法報價：${copyEl.dataset.copy}`); return; }
+    if (copyEl) { ev.stopPropagation(); copyToClipboard(copyEl.dataset.copy); showToast(`已複製合法報價：${copyEl.dataset.copy}`); return; }
     const starEl = ev.target.closest('[data-star]');
     if (starEl) { ev.stopPropagation(); const k = starEl.dataset.star; watchlist.has(k) ? watchlist.delete(k) : watchlist.add(k); saveWatchlist(); renderBoard(); return; }
     const trackEl = ev.target.closest('[data-track]');
@@ -1805,7 +1823,16 @@
     const openKeyEl = ev.target.closest('[data-open-key]');
     if (openKeyEl) { openDetail(openKeyEl.dataset.openKey); return; }
     const rowEl = ev.target.closest('tr.row-item[data-key]');
-    if (rowEl) { openDetail(rowEl.dataset.key); return; }
+    if (rowEl) {
+      const it = computedItems.find(x => x.key === rowEl.dataset.key);
+      if (it) {
+        const cleanName = it.name.replace(/\s*★$/, '');
+        copyToClipboard(cleanName);
+        showToast(`已複製物品名稱：${cleanName}`);
+      }
+      openDetail(rowEl.dataset.key);
+      return;
+    }
 
     const actEl = ev.target.closest('[data-act]');
     if (actEl) {
