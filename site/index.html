@@ -131,6 +131,12 @@
   .flag-red { background: rgba(255,91,110,.2); color: var(--red); }
   .flag-amber { background: rgba(255,184,77,.2); color: var(--amber); }
   .flag-cyan { background: rgba(56,217,232,.18); color: var(--cyan); }
+  .flag-green { background: rgba(42,211,139,.18); color: var(--green); }
+  .flag-purple { background: rgba(124,107,255,.2); color: #c4bcff; }
+  .anchor-box {
+    background: rgba(124,107,255,.08); border: 1px solid rgba(124,107,255,.35);
+    border-radius: 10px; padding: 11px 13px; margin-bottom: 14px; font-size: 12px;
+  }
   .star-btn { background: none; border: none; color: #4a5b7c; cursor: pointer; font-size: 15px; padding: 0 2px; }
   .star-btn.on { color: var(--amber); }
   .bal-bar { width: 70px; height: 6px; background: rgba(255,91,110,.45); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
@@ -423,6 +429,15 @@
         </select>
       </div>
       <div class="field">
+        <label class="has-tip" data-tip="防止多個掛單格表面分散在不同裝備（如 Anchorbound、Maelstrom、Kraken），實質卻 100% 重倉同一個「賢者之石」或同一個技能書池！">同煉金母體池上限 <span class="tip-q">?</span></label>
+        <select id="selMaxPoolShare">
+          <option value="0.25">25%（嚴格分散）</option>
+          <option value="0.30" selected>30%（推薦防集中）</option>
+          <option value="0.50">50%（寬鬆）</option>
+          <option value="1.00">不限</option>
+        </select>
+      </div>
+      <div class="field">
         <label>排除強化裝</label>
         <select id="selPortEnh">
           <option value="all">包含全部</option>
@@ -489,6 +504,7 @@
       <div id="chartHover" class="muted mono" style="font-size:11px; margin-top:6px; min-height:18px;">移動滑鼠檢視各小時精確盤口與成交量</div>
     </div>
 
+    <div id="mAnchorBox" class="anchor-box" style="display:none;"></div>
     <div class="mode-grid" id="mModeGrid"></div>
     <div class="kv-grid" id="mMetricsGrid"></div>
   </div>
@@ -584,6 +600,28 @@
     </div>
 
     <div class="gloss-sec">
+      <h3>⚓ 煉金 Transmute 基本面錨點（純唯讀提示，不干擾 v2.2 分數）</h3>
+      <div class="gloss-grid">
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-purple">⚓賢石底 / 書池底 / 煉金底</span></div>
+          <div class="gd">很多 +0 高價裝可透過煉金 Transmute 點出賢者之石（自回遞迴），垃圾技能書則會不斷重洗整池直到出大獎書（不動點）。系統依官方配方自動算出煉金師的損益地板價 <code>EV_bid～EV_ask</code>。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-green">🛡底墊</span> vs <span class="flag-tag flag-amber">⚠️賣超煉金底</span></div>
+          <div class="gd"><strong>🛡底墊</strong>＝建議買價在煉金地板內，下面有煉金師托底，下檔風險較小。<br><strong>⚠️賣超煉金底</strong>＝建議賣價高過煉金師損益上限 6% 以上，煉金師不會掃這張賣單，出貨會比較慢。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-red">🚨母體下跌</span> / <span class="flag-tag flag-green">💎低於煉金底</span></div>
+          <div class="gd"><strong>🚨母體下跌</strong>＝近 24h 賢者之石或池內大獎書已下跌 ≥4%，但裝備賣價還沒跟跌，提前預警勿接刀！<br><strong>💎低於煉金底</strong>＝連市場 Ask 都低於煉金保守底價，屬於潛在低估錯價。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">同煉金母體池分散上限（多格配置）</div>
+          <div class="gd">避免 8 格裡同時買 5 件不同的賢石裝備（表面分散、其實重倉壓賢石）。預設限制同一母體池最多佔總本金 30%。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gloss-sec">
       <h3>⚙️ 掛單模式與個人作息參數</h3>
       <div class="gloss-grid">
         <div class="gloss-item">
@@ -638,7 +676,9 @@
     DOWNTREND_CRASH:      { label: '🚨急跌接刀', cls: 'flag-red',   tip: '急跌接刀：價格正在崩盤跳水，現在掛買單風險極高，建議先觀望。' },
     ILLIQUID_WIDE_SPREAD: { label: '無量死水',   cls: 'flag-red',   tip: '無量死水：7 天完全 0 成交但買賣價差很大，掛單只是浪費掛單格。' },
     REGIME_SHOCK:         { label: '⚡結構劇變', cls: 'flag-cyan',  tip: '結構劇變：價格或成交量突然異變（常見於改版／活動），模型已自動縮短記憶半衰期，改看最新行情。' },
-    PATCH_SHIELD_SKIP:    { label: '🛡護盾暫避', cls: 'flag-amber', tip: '護盾暫避：規則變動 48 小時內的冷門裝備，風險過高暫時跳過不推。' }
+    PATCH_SHIELD_SKIP:    { label: '🛡護盾暫避', cls: 'flag-amber', tip: '護盾暫避：規則變動 48 小時內的冷門裝備，風險過高暫時跳過不推。' },
+    ANCHOR_DRIVER_DROP:   { label: '🚨母體下跌', cls: 'flag-red',   tip: '領先預警：此物品的煉金母體（如賢者之石或池內大獎書）近 24h 已下跌 ≥4%，但目前賣價還沒跟跌，慎防補跌接刀！' },
+    ANCHOR_UNDERVALUED:   { label: '💎低於煉金底', cls: 'flag-green', tip: '潛在低估：目前市場賣價（Ask）低於煉金 Transmute 保守地板價，煉金師接盤意願高。' }
   };
 
   // --- Exact MWI Tick Ladder (+0: 1x, +1..+20: 5x) & Per-Unit Floor Tax ---
@@ -1056,6 +1096,21 @@
       const trMeta = TREND_META[it.trend] || TREND_META.SIDEWAYS;
       const flagsHtml = it.flags.map(f => FLAG_META[f] ? `<span class="flag-tag ${FLAG_META[f].cls} has-tip" data-tip="${FLAG_META[f].tip}">${FLAG_META[f].label}</span>` : '').join(' ');
       const taxTag = it.tax > 0.05 ? `<span class="flag-tag flag-red has-tip" data-tip="特殊高稅率物品（賣出扣 ${Math.round(it.tax*100)}% 稅，每件無條件捨去），比一般物品 4% 高很多，系統已精確扣稅。">${Math.round(it.tax*100)}%稅</span>` : '';
+      let tmHtml = '';
+      if (it.tm && it.tm.anchored) {
+        const tm = it.tm;
+        const drvTxt = tm.drv_chg_24h !== null && tm.drv_chg_24h !== undefined ? `｜母體24h ${fmtPct(tm.drv_chg_24h, true)}` : '';
+        const tmTip = `煉金 Transmute 基本面錨點（母體：${tm.driver_name}｜最優觸媒：${tm.cat}，成功率 ${(tm.p*100).toFixed(1)}%${drvTxt}）\\n保守地板 EV_bid：${fmtGP(tm.ev_bid)} ～ 煉金上限 EV_ask：${fmtGP(tm.ev_ask)}\\n此物品市價緊貼煉金期望值，買在地板內較安全，賣高於上限煉金師不會掃貨。`;
+        tmHtml += `<span class="flag-tag flag-purple has-tip" data-tip="${tmTip}">⚓${tm.label} ${fmtGP(tm.ev_bid)}</span>`;
+        if (b && !isVeto) {
+          if (b.b_eff <= tm.ev_bid * 1.02) {
+            tmHtml += ` <span class="flag-tag flag-green has-tip" data-tip="安全氣囊：建議買價 ${fmtGP(b.b_eff)} 在煉金保守地板 ${fmtGP(tm.ev_bid)} 附近或下方，下檔有煉金師托底。">🛡底墊</span>`;
+          }
+          if (b.a_eff > tm.ev_ask * 1.06) {
+            tmHtml += ` <span class="flag-tag flag-amber has-tip" data-tip="煉金天花板提醒：建議賣價 ${fmtGP(b.a_eff)} 高於煉金師損益上限 ${fmtGP(tm.ev_ask)}（+${(((b.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金師買下去會虧錢，出貨可能較慢！">⚠️賣超煉金底</span>`;
+          }
+        }
+      }
       const modePill = !b ? `<span class="muted">無雙邊</span>`
         : (isVeto ? `<span class="pill red has-tip" style="padding:1px 6px;font-size:10px;" data-tip="被模型否決：可能因預期報酬 ≤ 0、改回 10% 限價帶會虧錢、單件超本金或同狀態資料未滿 12 小時。">否決</span>`
           : (b.mode === 'front'
@@ -1097,9 +1152,9 @@
             <button class="star-btn ${watchlist.has(it.key) ? 'on' : ''}" data-star="${it.key}">★</button>
             <span>${it.name}</span>
             ${it.enh > 0 ? `<span class="enh-tag">+${it.enh}</span>` : ''}
-            ${taxTag} ${flagsHtml}
+            ${taxTag} ${tmHtml} ${flagsHtml}
           </div>
-          <span class="sub-txt">${CAT_LABELS[it.cat] || it.cat}${it.mv_live ? ` · 官方估值 ${fmtGP(it.mv_live)}` : ''}</span>
+          <span class="sub-txt">${CAT_LABELS[it.cat] || it.cat}${it.mv_live ? ` · 官方估值 ${fmtGP(it.mv_live)}` : ''}${it.tm && it.tm.role === 'jackpot' ? ` · 池大獎書（撐起書池底 ${fmtGP(it.tm.ev_bid)}）` : ''}</span>
         </td>
         <td>${priceHtml}</td>
         <td>${roiHtml}</td>
@@ -1145,6 +1200,36 @@
           `<button class="btn sm ${s.key === it.key ? 'primary' : ''}" data-open-key="${s.key}">+${s.enh} (${fmtGP(s.b_live)}/${fmtGP(s.a_live)})</button>`
         ).join('')
       : '';
+
+    const aBox = document.getElementById('mAnchorBox');
+    if (it.tm) {
+      const tm = it.tm;
+      const bm0 = it.c_best;
+      const drvChgTxt = tm.drv_chg_24h !== null && tm.drv_chg_24h !== undefined
+        ? `<strong class="${tm.drv_chg_24h < -0.03 ? 'neg' : (tm.drv_chg_24h > 0.03 ? 'pos' : '')}">${fmtPct(tm.drv_chg_24h, true)}</strong>`
+        : '<span class="muted">尚無 24h 前基準</span>';
+      let diagTxt = '';
+      if (tm.role === 'jackpot') {
+        diagTxt = `此書屬於該技能書池的「大獎書」（市價遠高於池底 ${fmtGP(tm.ev_bid)}），主要是它在撐起池內垃圾書的底價，本身價格看戰鬥需求。`;
+      } else if (!tm.anchored) {
+        diagTxt = `目前市價高於煉金地板（${fmtGP(tm.ev_bid)}），主要反映實戰／製作需求，煉金地板僅作為極端崩盤時的遠端支撐參考。`;
+      } else {
+        const parts = [];
+        if (bm0 && bm0.b_eff <= tm.ev_bid * 1.02) parts.push(`✅ 建議買價 ${fmtGP(bm0.b_eff)} 在煉金保守底（${fmtGP(tm.ev_bid)}）內，具備下檔安全氣囊`);
+        else if (bm0) parts.push(`ℹ️ 建議買價 ${fmtGP(bm0.b_eff)} 高於煉金保守底 ${fmtPct((bm0.b_eff / tm.ev_bid) - 1, true)}`);
+        if (bm0 && bm0.a_eff > tm.ev_ask * 1.06) parts.push(`⚠️ 建議賣價 ${fmtGP(bm0.a_eff)} 高於煉金上限 ${fmtGP(tm.ev_ask)}（+${(((bm0.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金師不會掃貨，賣單可能偏慢`);
+        else if (bm0) parts.push(`✅ 建議賣價 ${fmtGP(bm0.a_eff)} 仍在煉金可接受區間內，有利煉金買盤接貨`);
+        if (tm.drv_chg_24h !== null && tm.drv_chg_24h <= -0.04) parts.push(`🚨 母體 24h 下跌 ${fmtPct(tm.drv_chg_24h, true)}，小心裝備隨後補跌！`);
+        diagTxt = parts.join('；') + '。';
+      }
+      aBox.style.display = 'block';
+      aBox.innerHTML = `<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:5px;">
+        <strong>⚓ 煉金 Transmute 基本面錨點（${tm.label} · 母體：${tm.driver_name}）</strong>
+        <span class="mono muted">最優觸媒 ${tm.cat}（p=${(tm.p*100).toFixed(1)}%）｜ 保守底 ${fmtGP(tm.ev_bid)} ～ 上限 ${fmtGP(tm.ev_ask)} ｜ 母體24h ${drvChgTxt}</span>
+      </div><div style="color:#d6e3f8;">${diagTxt}</div>`;
+    } else {
+      aBox.style.display = 'none';
+    }
 
     const hasAnyWinner = it.c_best && it.c_best.flip_score > 0 && !it.c_best.veto_neg_ev;
     const modeHtml = ['front', 'queue'].map(mk => {
@@ -1461,6 +1546,7 @@
     const totalCap = parseGP(document.getElementById('inpTotalCap').value);
     const slots = clamp(parseInt(document.getElementById('inpSlots').value, 10) || 8, 1, 30);
     const maxShare = parseFloat(document.getElementById('selMaxShare').value) || 0.25;
+    const maxPoolShare = parseFloat(document.getElementById('selMaxPoolShare').value) || 0.30;
     const enhMode = document.getElementById('selPortEnh').value;
     const usePersonal = document.getElementById('chkUsePersonal').checked;
     const cal = computePersonalCalibration();
@@ -1469,8 +1555,9 @@
     const patchShield = !!(cloudMeta && cloudMeta.patch_shield);
     const sameStateHours = cloudMeta ? (cloudMeta.same_state_hours || 0) : 0;
     const maxPerSlot = totalCap * maxShare;
+    const maxPerPool = totalCap * maxPoolShare;
 
-    const RISK_FLAGS = new Set(['FAKE_BID', 'DOWNTREND_CRASH', 'ILLIQUID_WIDE_SPREAD', 'PATCH_SHIELD_SKIP']);
+    const RISK_FLAGS = new Set(['FAKE_BID', 'DOWNTREND_CRASH', 'ILLIQUID_WIDE_SPREAD', 'PATCH_SHIELD_SKIP', 'ANCHOR_DRIVER_DROP']);
     const cands = [];
     for (const it of computedItems) {
       if (enhMode === '0' && it.enh !== 0) continue;
@@ -1486,14 +1573,19 @@
     const chosen = [];
     let remaining = totalCap;
     const usedIds = new Set();
+    const poolSpent = new Map();
     for (const c of cands) {
       if (chosen.length >= slots || remaining <= 0) break;
       if (usedIds.has(c.it.id)) continue;
-      const slotCap = Math.min(remaining, maxPerSlot);
+      const poolKey = (c.it.tm && c.it.tm.anchored && c.it.tm.pool) ? c.it.tm.pool : null;
+      const poolRem = poolKey ? Math.max(0, maxPerPool - (poolSpent.get(poolKey) || 0)) : maxPerSlot;
+      if (poolKey && poolRem <= 0) continue;
+      const slotCap = Math.min(remaining, maxPerSlot, poolRem);
       const reEval = evaluateModeClient(c.it, c.best.mode, c.it.a_live, c.it.b_live, c.it.mv_live, slotCap, loginH, tauH, cal, usePersonal, bandNow, patchShield, sameStateHours);
       if (!reEval || reEval.q_deploy <= 0 || reEval.est_daily_gp <= 0) continue;
       chosen.push({ it: c.it, best: reEval });
       usedIds.add(c.it.id);
+      if (poolKey) poolSpent.set(poolKey, (poolSpent.get(poolKey) || 0) + reEval.c_deploy);
       remaining -= reEval.c_deploy;
     }
 
@@ -1515,7 +1607,7 @@
     pBody.innerHTML = chosen.map((x, idx) => `
       <tr class="row-item" data-key="${x.it.key}">
         <td class="mono muted">#${idx + 1}</td>
-        <td><strong>${x.it.name}</strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''}</td>
+        <td><strong>${x.it.name}</strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''} ${x.it.tm && x.it.tm.anchored ? `<span class="flag-tag flag-purple">⚓${x.it.tm.label}</span>` : ''}</td>
         <td class="mono">${x.best.mode === 'front' ? '<span class="pill blue">壓1檔</span>' : '<span class="pill amber">排隊</span>'} ${fmtGP(x.best.b_eff)} → ${fmtGP(x.best.a_eff)}</td>
         <td class="mono">${fmtGP(x.best.c_deploy)} <span class="muted">(${x.best.q_deploy} 件)</span></td>
         <td class="mono">${fmtPct(x.best.p_win)}</td>
@@ -1773,7 +1865,7 @@
   }));
 
   document.getElementById('btnCalcPortfolio').addEventListener('click', renderPortfolio);
-  ['inpTotalCap', 'inpSlots', 'selMaxShare', 'selPortEnh'].forEach(id => document.getElementById(id).addEventListener('change', renderPortfolio));
+  ['inpTotalCap', 'inpSlots', 'selMaxShare', 'selMaxPoolShare', 'selPortEnh'].forEach(id => document.getElementById(id).addEventListener('change', renderPortfolio));
 
   document.getElementById('btnExportJournal').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify({ version: '2.2', watchlist: [...watchlist], journal }, null, 2)], { type: 'application/json' });

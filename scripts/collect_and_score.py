@@ -326,7 +326,12 @@ def load_or_refresh_item_catalog(data_dir: Path, item_detail_url: str, force: bo
             cached = json.loads(cache_path.read_text(encoding="utf-8"))
             items = cached.get("items", {})
             sample_val = next(iter(items.values()), {}) if items else {}
-            if now - int(cached.get("fetched_at", 0)) < 86400 * 3 and items and "sp" in sample_val:
+            if (
+                now - int(cached.get("fetched_at", 0)) < 86400 * 3
+                and int(cached.get("schema", 0)) >= 2
+                and items
+                and "sp" in sample_val
+            ):
                 return items
         except Exception:
             pass
@@ -339,15 +344,32 @@ def load_or_refresh_item_catalog(data_dir: Path, item_detail_url: str, force: bo
                 if not isinstance(detail, dict):
                     continue
                 cat = detail.get("categoryHrid", "/item_categories/unknown")
-                compact[hrid] = {
+                entry: dict[str, Any] = {
                     "n": detail.get("name", hrid.replace("/items/", "").replace("_", " ").title()),
                     "c": cat.replace("/item_categories/", ""),
                     "r": bool(hrid.endswith("_refined")),
                     "sp": int(detail.get("sellPrice", 0) or 0),
                 }
+                ad = detail.get("alchemyDetail")
+                if isinstance(ad, dict):
+                    sr = float(ad.get("transmuteSuccessRate") or 0.0)
+                    dt_raw = ad.get("transmuteDropTable") or []
+                    if sr > 0.0 and isinstance(dt_raw, list) and dt_raw:
+                        dt_compact = []
+                        for r in dt_raw:
+                            if not isinstance(r, dict) or not r.get("itemHrid"):
+                                continue
+                            dr = float(r.get("dropRate") or 0.0)
+                            if dr <= 0.0:
+                                continue
+                            cnt = 0.5 * (float(r.get("minCount", 1)) + float(r.get("maxCount", 1)))
+                            dt_compact.append([r["itemHrid"], round(dr, 6), round(cnt, 4)])
+                        if dt_compact:
+                            entry["tm"] = [round(sr, 4), dt_compact]
+                compact[hrid] = entry
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             cache_path.write_text(
-                json.dumps({"fetched_at": now, "items": compact}, ensure_ascii=False, separators=(",", ":")),
+                json.dumps({"schema": 2, "fetched_at": now, "items": compact}, ensure_ascii=False, separators=(",", ":")),
                 encoding="utf-8",
             )
             return compact
@@ -934,6 +956,296 @@ def evaluate_mode_economics(
     }
 
 
+# ---------------------------------------------------------------------------
+# 6b. Route A: Alchemy Transmute Fundamental Anchor Engine (Read-Only Signal)
+# ---------------------------------------------------------------------------
+
+def _px0(md: dict[str, Any], mv: dict[str, Any], hrid: str) -> tuple[float, float, float]:
+    """Return (ask, bid, mv0) for +0 of an item; 0.0 when unavailable."""
+    d0 = (md.get(hrid) or {}).get("0") if isinstance(md, dict) else None
+    a = float(d0.get("a", -1)) if isinstance(d0, dict) else -1.0
+    b = float(d0.get("b", -1)) if isinstance(d0, dict) else -1.0
+    arr = (mv or {}).get(hrid.replace("/items/", "")) if isinstance(mv, dict) else None
+    m = float(arr[0]) if (isinstance(arr, list) and len(arr) > 0 and arr[0]) else 0.0
+    return (a if a > 0 else 0.0), (b if b > 0 else 0.0), m
+
+
+def _eval_transmute_snapshot(
+    catalog: dict[str, dict[str, Any]],
+    md: dict[str, Any],
+    mv: dict[str, Any],
+    default_tax: float,
+    special_taxes: dict[str, float],
+    alch_tea_mult: float,
+) -> dict[str, dict[str, Any]]:
+    """Compute Transmute EV_bid (conservative floor) & EV_ask (ceiling) for all +0 transmutable items."""
+    pc_a, _, pc_m = _px0(md, mv, "/items/prime_catalyst")
+    tc_a, _, tc_m = _px0(md, mv, "/items/catalyst_of_transmutation")
+    pc_cost = pc_a or pc_m
+    tc_cost = tc_a or tc_m
+
+    cat_options = [
+        ("None", alch_tea_mult, 0.0),
+        ("TC", alch_tea_mult * 1.15, tc_cost),
+        ("Prime", alch_tea_mult * 1.25, pc_cost),
+    ]
+
+    out: dict[str, dict[str, Any]] = {}
+
+    # 1) Ability Book Pools: exact Fixed-Point floor X* = p * sum(r_i * max(X*, s_i)) - p * C_cat - C_coin
+    book_pools: dict[tuple[tuple[str, float], ...], list[str]] = {}
+    for hrid, info in catalog.items():
+        if info.get("c") != "ability_book":
+            continue
+        tm = info.get("tm")
+        if not tm or len(tm) < 2:
+            continue
+        sig = tuple(sorted((r[0], float(r[1])) for r in tm[1]))
+        book_pools.setdefault(sig, []).append(hrid)
+
+    for p_idx, (sig, members) in enumerate(sorted(book_pools.items(), key=lambda kv: kv[0][0][0]), 1):
+        first_info = catalog[members[0]]
+        sr = float(first_info["tm"][0])
+        sp_med = max(50, int(first_info.get("sp", 0) or 0) // 5)
+
+        sells_bid: list[tuple[float, float]] = []
+        sells_ask: list[tuple[float, float]] = []
+        top_book_hrid = members[0]
+        top_book_px = -1.0
+        for h_out, dr in sig:
+            oa, ob, om = _px0(md, mv, h_out)
+            tx = special_taxes.get(h_out, default_tax)
+            pb = (ob if ob > 0 else (om or oa)) * (1.0 - tx)
+            pa = oa if oa > 0 else (om or ob)
+            sells_bid.append((dr, pb))
+            sells_ask.append((dr, pa))
+            if pa > top_book_px:
+                top_book_px = pa
+                top_book_hrid = h_out
+
+        def _solve_fp(p_succ: float, c_cat: float, sells: list[tuple[float, float]]) -> float:
+            x = 0.0
+            for _ in range(120):
+                ev_o = sum(dr * max(x, s) for dr, s in sells)
+                nx = max(0.0, p_succ * ev_o - p_succ * c_cat - sp_med)
+                if abs(nx - x) <= 1e-3:
+                    x = nx
+                    break
+                x = nx
+            return x
+
+        best_cat = "None"
+        best_ev_bid = 0.0
+        best_ev_ask = 0.0
+        best_p = min(1.0, sr * alch_tea_mult)
+        for cname, mult, ccost in cat_options:
+            if cname != "None" and ccost <= 0:
+                continue
+            p_s = min(1.0, sr * mult)
+            evb = _solve_fp(p_s, ccost, sells_bid)
+            if evb > best_ev_bid:
+                best_ev_bid = evb
+                best_ev_ask = _solve_fp(p_s, ccost, sells_ask)
+                best_cat = cname
+                best_p = p_s
+
+        if best_ev_bid <= 0:
+            continue
+        top_name = catalog.get(top_book_hrid, {}).get("n", top_book_hrid)
+        pool_id = f"book_pool_{p_idx}"
+        for hrid in members:
+            out[hrid] = {
+                "pool": pool_id,
+                "label": "書池底",
+                "driver": top_book_hrid,
+                "driver_name": top_name,
+                "cat": best_cat,
+                "p": round(best_p, 4),
+                "ev_bid": round(best_ev_bid, 1),
+                "ev_ask": round(max(best_ev_bid, best_ev_ask), 1),
+                "is_book": True,
+            }
+
+    # 2) All Non-Book Items (Philosopher's Stone pool + Charms / Boss Mats / Key Fragments / Crushed PS)
+    for hrid, info in catalog.items():
+        if info.get("c") == "ability_book":
+            continue
+        tm = info.get("tm")
+        if not tm or len(tm) < 2:
+            continue
+        sr = float(tm[0])
+        dt = tm[1]
+        if sr <= 0.0 or not dt:
+            continue
+
+        sp = int(info.get("sp", 0) or 0)
+        coin_fee = max(50, sp // 5)
+        self_r = sum(float(r[1]) for r in dt if r[0] == hrid)
+
+        other_ev_bid = 0.0
+        other_ev_ask = 0.0
+        has_ps = False
+        top_out_hrid = None
+        top_out_contrib = -1.0
+
+        for h_out, dr, avg_cnt in dt:
+            if h_out == hrid:
+                continue
+            if h_out == "/items/philosophers_stone":
+                has_ps = True
+            oa, ob, om = _px0(md, mv, h_out)
+            tx = special_taxes.get(h_out, default_tax)
+            pb = (ob if ob > 0 else (om or oa)) * (1.0 - tx)
+            pa = oa if oa > 0 else (om or ob)
+            cb = float(dr) * float(avg_cnt) * pb
+            ca = float(dr) * float(avg_cnt) * pa
+            other_ev_bid += cb
+            other_ev_ask += ca
+            if cb > top_out_contrib:
+                top_out_contrib = cb
+                top_out_hrid = h_out
+
+        if other_ev_bid <= 0.0:
+            continue
+
+        best_cat = "None"
+        best_ev_bid = 0.0
+        best_ev_ask = 0.0
+        best_p = min(1.0, sr * alch_tea_mult)
+        for cname, mult, ccost in cat_options:
+            if cname != "None" and ccost <= 0:
+                continue
+            p_s = min(1.0, sr * mult)
+            denom = max(1e-6, 1.0 - p_s * self_r)
+            evb = (p_s * other_ev_bid - p_s * ccost - coin_fee) / denom
+            if evb > best_ev_bid:
+                best_ev_bid = evb
+                best_ev_ask = (p_s * other_ev_ask - p_s * ccost - coin_fee) / denom
+                best_cat = cname
+                best_p = p_s
+
+        if best_ev_bid < 1000.0:
+            continue
+
+        if has_ps:
+            pool_id = "ps_stone"
+            pool_label = "賢石底"
+            driver_id = "/items/philosophers_stone"
+            driver_name = catalog.get(driver_id, {}).get("n", "Philosopher's Stone")
+        else:
+            driver_id = top_out_hrid or hrid
+            driver_name = catalog.get(driver_id, {}).get("n", driver_id.replace("/items/", ""))
+            pool_id = "tm_" + driver_id.replace("/items/", "")
+            pool_label = "煉金底"
+
+        out[hrid] = {
+            "pool": pool_id,
+            "label": pool_label,
+            "driver": driver_id,
+            "driver_name": driver_name,
+            "cat": best_cat,
+            "p": round(best_p, 4),
+            "ev_bid": round(best_ev_bid, 1),
+            "ev_ask": round(max(best_ev_bid, best_ev_ask), 1),
+            "is_book": False,
+        }
+
+    return out
+
+
+def compute_transmute_anchors(
+    catalog: dict[str, dict[str, Any]],
+    snapshots: list[dict[str, Any]],
+    default_tax: float,
+    special_taxes: dict[str, float],
+    alch_tea_mult: float = 1.04512,
+) -> dict[str, dict[str, Any]]:
+    """Compute live Transmute fundamental anchors + 24h driver EV change (Route A read-only)."""
+    if not snapshots or not catalog:
+        return {}
+    snap_now = snapshots[-1]
+    t_now = int(snap_now.get("api_ts") or snap_now.get("timestamp") or 0)
+    now_map = _eval_transmute_snapshot(
+        catalog, snap_now.get("marketData") or {}, snap_now.get("marketValues") or {},
+        default_tax, special_taxes, alch_tea_mult
+    )
+
+    # Pick a reference snapshot 6h..24h ago for 24h driver shift detection
+    prev_snap = None
+    target_t = t_now - 86400
+    best_dist = 10**12
+    for s in snapshots[:-1]:
+        ts_s = int(s.get("api_ts") or s.get("timestamp") or 0)
+        age = t_now - ts_s
+        if age < 6 * 3600:
+            continue
+        dist = abs(ts_s - target_t)
+        if dist < best_dist:
+            best_dist = dist
+            prev_snap = s
+
+    prev_map: dict[str, dict[str, Any]] = {}
+    if prev_snap is not None:
+        prev_map = _eval_transmute_snapshot(
+            catalog, prev_snap.get("marketData") or {}, prev_snap.get("marketValues") or {},
+            default_tax, special_taxes, alch_tea_mult
+        )
+
+    md_now = snap_now.get("marketData") or {}
+    mv_now = snap_now.get("marketValues") or {}
+    result: dict[str, dict[str, Any]] = {}
+    for hrid, rec in now_map.items():
+        a, b, m = _px0(md_now, mv_now, hrid)
+        mid = 0.5 * (a + b) if (a > 0 and b > 0) else (m or a or b)
+        if mid <= 0:
+            continue
+        ev_bid = rec["ev_bid"]
+        ev_ask = rec["ev_ask"]
+        ratio = mid / ev_bid if ev_bid > 0 else 999.0
+
+        if rec["is_book"]:
+            if mid <= 1.35 * ev_ask:
+                anchored = True
+                role = "floor"
+            else:
+                anchored = False
+                role = "jackpot"
+        else:
+            if 0.65 <= ratio <= 1.30:
+                anchored = True
+                role = "floor"
+            elif ratio > 1.30:
+                anchored = False
+                role = "above_ev"
+            else:
+                anchored = True
+                role = "below_ev"
+
+        if not (anchored or rec["is_book"] or rec["pool"] == "ps_stone" or ev_bid >= 0.45 * mid):
+            continue
+
+        prev_rec = prev_map.get(hrid)
+        drv_chg = None
+        if prev_rec and prev_rec["ev_bid"] > 0:
+            drv_chg = round((ev_bid / prev_rec["ev_bid"]) - 1.0, 4)
+
+        result[hrid] = {
+            "pool": rec["pool"],
+            "label": rec["label"],
+            "driver": rec["driver"],
+            "driver_name": rec["driver_name"],
+            "cat": rec["cat"],
+            "p": rec["p"],
+            "ev_bid": ev_bid,
+            "ev_ask": ev_ask,
+            "anchored": anchored,
+            "role": role,
+            "drv_chg_24h": drv_chg,
+        }
+
+    return result
+
+
 def compute_all_scores(
     snapshots: list[dict[str, Any]],
     catalog: dict[str, dict[str, Any]],
@@ -1035,6 +1347,9 @@ def compute_all_scores(
     else:
         stage = "MATURE_30D"
         stage_label = "成熟期 (30日)"
+
+    alch_tea_mult = float(config.get("alchemy_tea_mult", 1.04512))
+    tm_anchors = compute_transmute_anchors(catalog, snapshots, default_tax, special_taxes, alch_tea_mult)
 
     scored_items: list[dict[str, Any]] = []
     buckets: dict[int, dict[str, Any]] = {
@@ -1258,6 +1573,15 @@ def compute_all_scores(
         if patch_shield_skip:
             flags.append("PATCH_SHIELD_SKIP")
 
+        # Route A: Read-only Alchemy Transmute Fundamental Anchor signals (+0 only, does NOT alter flip_score/veto)
+        tm_info = tm_anchors.get(item_id) if enh == 0 else None
+        if tm_info and tm_info.get("anchored"):
+            drv_chg = tm_info.get("drv_chg_24h")
+            if drv_chg is not None and drv_chg <= -0.04 and a_now > 0 and a_now > 1.03 * tm_info["ev_ask"]:
+                flags.append("ANCHOR_DRIVER_DROP")
+            if a_now > 0 and a_now <= 0.98 * tm_info["ev_bid"]:
+                flags.append("ANCHOR_UNDERVALUED")
+
         # Official market value at latest snapshot
         value_now = None
         arr_now = latest_mv.get(mv_key)
@@ -1394,6 +1718,7 @@ def compute_all_scores(
             "z_shock": round(z_shock, 2),
             "half_life_h": round(half_life_h, 1),
             "flags": flags,
+            "tm": tm_info,
             "nom_roi": round(raw_nom_roi, 5) if tradable_now else None,
             "fc": flow_curve_out,
             "best": best_mode_obj,
@@ -1435,6 +1760,7 @@ def compute_all_scores(
         "tau_undercut_h": tau_h,
         "total_pairs": len(scored_items),
         "recommended_count": sum(1 for x in scored_items if x["best"] and x["best"]["flip_score"] > 0),
+        "anchored_count": sum(1 for x in scored_items if x.get("tm") and x["tm"].get("anchored")),
         "history_buckets": num_buckets,
     }
 
