@@ -174,6 +174,32 @@
     opacity: 0; pointer-events: none; transition: opacity .2s;
   }
   .toast.show { opacity: 1; }
+
+  /* Floating white-paper Tooltip & Glossary */
+  .has-tip { cursor: help; }
+  .tip-q {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 14px; height: 14px; border-radius: 50%; margin-left: 4px;
+    font-size: 10px; font-weight: 700; font-style: normal;
+    background: rgba(143,162,194,.18); color: var(--muted); border: 1px solid rgba(143,162,194,.35);
+    vertical-align: middle; line-height: 1;
+  }
+  th .tip-q, .stat-card .k .tip-q, .field label .tip-q { opacity: 0.85; }
+  #tipPop {
+    position: fixed; z-index: 140; pointer-events: none;
+    max-width: 330px; padding: 9px 12px; border-radius: 9px;
+    background: #0c1425; border: 1px solid #3c598c; color: #e8effa;
+    font-size: 12px; line-height: 1.55; box-shadow: 0 12px 32px rgba(0,0,0,.6);
+    opacity: 0; transition: opacity .12s ease; white-space: pre-line;
+  }
+  #tipPop.show { opacity: 1; }
+  #tipPop strong { color: #7ec0ff; }
+  .gloss-sec { margin-bottom: 16px; }
+  .gloss-sec h3 { margin: 0 0 8px; font-size: 14px; color: #9ec5ff; display: flex; align-items: center; gap: 6px; }
+  .gloss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px; }
+  .gloss-item { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; }
+  .gloss-item .gt { font-weight: 700; font-size: 13px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .gloss-item .gd { font-size: 12px; color: #bfd0ea; line-height: 1.55; }
 </style>
 </head>
 <body>
@@ -184,6 +210,7 @@
       <div class="sub">Opus 5.6 + Carbon 聯合審計定案｜強化 5x 階梯｜每件取整稅｜官方估值區間｜價格條件流量 Λ｜探針測 τ</div>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <button class="btn" id="btnGlossary">📖 術語說明</button>
       <button class="btn primary" id="btnLiveSync">🔄 疊加最新官方市價</button>
       <button class="btn" id="btnReloadCloud">☁️ 重載雲端資料</button>
     </div>
@@ -195,23 +222,23 @@
 
   <div class="status-bar">
     <div class="stat-card">
-      <div class="k">同狀態資料進度 / 缺口</div>
+      <div class="k has-tip" data-tip="模型只會拿跟現在「同一套遊戲規則」（例如同為限價帶開或關）的歷史快照來計算，避免不同規則混算。滿 720 期（30 天）即達完全體。偶爾漏抓幾期屬免費雲端正常現象，系統已自動防呆。">同狀態資料進度 / 缺口 <span class="tip-q">?</span></div>
       <div class="v"><span id="stSnapshots">--</span> <span class="pill blue" id="stStage">載入中</span></div>
       <div class="progress"><div id="stProgressBar" style="width:0%"></div></div>
       <div class="s" id="stSpanText">30 天目標 720 期</div>
     </div>
     <div class="stat-card">
-      <div class="k">報價時間與官方估值</div>
+      <div class="k has-tip" data-tip="官方 marketplace.json 與 market_values.json 每小時約 :05～:06 更新一次。打開網頁時會自動疊加最新即時報價。">報價時間與官方估值 <span class="tip-q">?</span></div>
       <div class="v" id="stApiTime">--</div>
       <div class="s" id="stLiveBadge">雲端資料載入中...</div>
     </div>
     <div class="stat-card">
-      <div class="k">市場區間與偏離度監控</div>
+      <div class="k has-tip" data-tip="MWI 平常會限制掛價只能在官方估值的 ±10% 內。當官方暫時關閉限價帶時，偏離 >12% 的物品占比約 9%；等官方恢復 ±10% 時會驟降到 <3%，系統會自動跳藍字通知你！">市場區間與偏離度監控 <span class="tip-q">?</span></div>
       <div class="v" id="stBandState">--</div>
       <div class="s" id="stDevDiag">成交均價偏離官方估值 >12% 占比</div>
     </div>
     <div class="stat-card">
-      <div class="k">有效推薦標的 / 當前 φ 係數</div>
+      <div class="k has-tip" data-tip="φ（唸作 phi）是你掛在第一名的有效時間比例，由你的改單頻率（login_h）與被壓單週期（τ）共同算出。越常改單，φ 越高、成交越快。">有效推薦標的 / 當前 φ 係數 <span class="tip-q">?</span></div>
       <div class="v"><span class="pos" id="stRecCount">--</span> <span class="muted">/</span> <span id="stTotalCount">--</span></div>
       <div class="s" id="stBudgetSummary">--</div>
     </div>
@@ -237,7 +264,7 @@
         </div>
       </div>
       <div class="field">
-        <label>幾小時改一次單 (login_h)</label>
+        <label class="has-tip" data-tip="你平均隔幾小時會打開遊戲看一下掛單、被壓價時重新改價？例如只有晚上有空看可選 12h，系統會依你的作息真實下修成交機率與預估日賺。">幾小時改一次單 (login_h) <span class="tip-q">?</span></label>
         <select id="selLoginH">
           <option value="1">每 1h（盯盤肝帝）</option>
           <option value="2">每 2h（積極）</option>
@@ -247,7 +274,7 @@
         </select>
       </div>
       <div class="field">
-        <label>平均被壓單週期 τ_h</label>
+        <label class="has-tip" data-tip="τ（唸作 tau）＝你的掛單排第一名後，平均撐幾小時會被其他玩家壓 1 檔搶走第一名。數字越小代表市場越捲。懶得實測就放「自動（預設 3h）」即可。">平均被壓單週期 τ_h <span class="tip-q">?</span></label>
         <select id="selTauH">
           <option value="auto" selected>自動（探針校準 / 預設 3h）</option>
           <option value="1">1h（極競爭）</option>
@@ -298,10 +325,10 @@
       </div>
 
       <div class="check-row">
-        <label><input type="checkbox" id="chkHideVeto" checked /> 隱藏否決標的（負期望值 / 改回 10% 必虧 / 超本金 / 同狀態 &lt;12h）</label>
-        <label><input type="checkbox" id="chkHideRisk" /> 隱藏紅燈風險（釣魚 Bid / 急跌 / 死水）</label>
+        <label class="has-tip" data-tip="自動濾掉：預期報酬 ≤ 0、公式推估官方恢復 ±10% 限價帶後會變虧錢、單件價格超過你設定的單格本金、或同狀態歷史資料還不滿 12 小時的標的。"><input type="checkbox" id="chkHideVeto" checked /> 隱藏否決標的（負期望值 / 改回 10% 必虧 / 超本金 / 同狀態 &lt;12h）<span class="tip-q">?</span></label>
+        <label class="has-tip" data-tip="自動隱藏帶有紅燈警報（釣魚Bid、急跌接刀、無量死水）的高風險物品。"><input type="checkbox" id="chkHideRisk" /> 隱藏紅燈風險（釣魚 Bid / 急跌 / 死水）<span class="tip-q">?</span></label>
         <label><input type="checkbox" id="chkOnlyWatch" /> 只看自選釘選 ★</label>
-        <label><input type="checkbox" id="chkUsePersonal" checked /> 套用個人實戰校準（<span id="calBadge">未啟動</span>）</label>
+        <label class="has-tip" data-tip="開啟後，若你有在「實戰記帳」頁紀錄過真實成交或被壓單，系統會只在本機微調你的個人週轉倍率 η_user 與 τ，不會上傳公開。沒記帳時無影響。"><input type="checkbox" id="chkUsePersonal" checked /> 套用個人實戰校準（<span id="calBadge">未啟動</span>）<span class="tip-q">?</span></label>
       </div>
     </div>
 
@@ -309,14 +336,14 @@
       <table>
         <thead>
           <tr>
-            <th data-sort="name">物品 / 官方估值 / 標籤</th>
-            <th>建議模式 & 合法掛價 (點價複製)</th>
-            <th data-sort="r_net">扣稅淨利 / E[r]</th>
-            <th data-sort="p_win">綜合勝率 (P_buy × P_w|b)</th>
-            <th data-sort="g_24h">價格條件流量 Λ / 日量</th>
-            <th>趨勢</th>
-            <th data-sort="est_daily_gp">預估單格日賺</th>
-            <th data-sort="flip_score">推薦分</th>
+            <th data-sort="name" data-tip="物品名稱、強化等級（+1 以上適用官方 5x 價格階梯）、官方公允估值與風險警示標籤。滑鼠移到任何彩色標籤上可看詳細解釋！">物品 / 官方估值 / 標籤 <span class="tip-q">?</span></th>
+            <th data-tip="系統自動比較「壓 1 檔（搶排第一名）」與「原價排隊」哪個日賺高。數字皆為 MWI 合法整數價位，直接點價格就能一鍵複製進遊戲貼上！">建議模式 & 合法掛價 (點價複製) <span class="tip-q">?</span></th>
+            <th data-sort="r_net" data-tip="上排（扣稅淨利 r_net）：順利按建議價一買一賣，扣完每件取整 4% 稅（牛鈴 18%）後的淨利潤率。\n下排（E[r] 預期報酬）：額外把「賣不掉被迫降價砍倉」的虧損風險扣進去後的真實期望報酬。">扣稅淨利 / E[r] <span class="tip-q">?</span></th>
+            <th data-sort="p_win" data-tip="綜合勝率 P(win) ＝「掛單能買到的機率 P_buy」×「買到後能獲利賣掉的機率 P_w|b」。\nN ＝ 30 天歷史回測累積的有效樣本數（樣本越多、勝率越可信）。">綜合勝率 (P_buy × P_w|b) <span class="tip-q">?</span></th>
+            <th data-sort="g_24h" data-tip="Λb（買側流量）：過去歷史中，平均每小時有多少件在你的買價附近成交。\nΛa（賣側流量）：平均每小時有多少件在你的賣價附近成交。\n兩邊數字都大才代表買得進也賣得掉！">價格條件流量 Λ / 日量 <span class="tip-q">?</span></th>
+            <th data-tip="依最近 7 天與 24 小時公允參考價判斷走勢：\n• 盤整（綠）：最穩最適合搬磚\n• 緩漲（藍）：買氣溫和偏強\n• 過熱（黃）：漲太急小心追高套牢\n• 緩跌（黃）：價格下滑小心套牢\n• 🚨急跌（紅）：正在崩盤別接刀！">趨勢 <span class="tip-q">?</span></th>
+            <th data-sort="est_daily_gp" data-tip="綜合單格本金、可買件數、買賣速度與你的改單頻率，預估這 1 個掛單格每天能淨賺多少 GP。\nκ（唸作 kappa）＝考慮實際賣出時價差可能被擠壓後，保守實拿的價差比例（預設約 0.7）。">預估單格日賺 <span class="tip-q">?</span></th>
+            <th data-sort="flip_score" data-tip="0～100 綜合評分，綜合考量：保守下界勝率（35%）、預估日賺效率（35%）、預期報酬 E[r]（15%）與流動性（15%）。分數越高越值得優先排單！">推薦分 <span class="tip-q">?</span></th>
             <th>操作</th>
           </tr>
         </thead>
@@ -467,6 +494,120 @@
   </div>
 </div>
 
+<!-- GLOSSARY MODAL -->
+<div class="modal-bg" id="glossaryModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 style="margin:0; font-size:18px;">📖 全站術語＆名詞白話說明書</h2>
+        <div class="muted" style="font-size:12px; margin-top:4px;">平常忘記意思時，除了點這份說明書，直接把滑鼠移到任何表格標題、趨勢標籤或警示小標籤上也會即時跳出提示！</div>
+      </div>
+      <button class="btn" id="gCloseBtn">✕ 關閉</button>
+    </div>
+
+    <div class="gloss-sec">
+      <h3>📈 趨勢標籤（這項物品最近價格怎麼走？）</h3>
+      <div class="gloss-grid">
+        <div class="gloss-item">
+          <div class="gt"><span class="pill green">盤整</span> 最推薦搬磚</div>
+          <div class="gd">價格穩穩橫著走、沒大漲也沒大跌（7 天漲幅 ≤ +5% 且無明顯走跌）。<strong>最適合右買左賣</strong>，買到不怕馬上跌價套牢。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="pill blue">緩漲</span> 順風不錯</div>
+          <div class="gd">7 天內溫和上漲 +5%～+15%，且近 24 小時沒明顯回跌（≥ -2%）。買氣穩健偏強，搬磚順風，模型稍微加分（1.03x）。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="pill amber">過熱</span> 小心追高</div>
+          <div class="gd">短時間漲太兇（7 天漲超 +15% 或 24h 飆超 +12%）。容易是被炒作或剛被掃空，現在去排買單怕買在山頂反轉，模型自動打折（0.82x）。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="pill amber">緩跌</span> 留意套牢</div>
+          <div class="gd">近期價格慢慢往下滑（約 -4%～-10%）。買到貨之後賣價可能越掛越低，模型已依跌幅扣分。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="pill red">🚨急跌</span> 別接刀！</div>
+          <div class="gd">價格正在跳水（跌幅 ≥ 10% 或現價比 24h 均價直砸 8% 以上）。買了極高機率套牢，模型重罰並鎖死分數上限。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gloss-sec">
+      <h3>🚩 風險警示小標籤（看到這些要提高警覺）</h3>
+      <div class="gloss-grid">
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-red">釣魚Bid</span> 假低價買單</div>
+          <div class="gd">有人掛了超離譜低價買單（低於市價 65%）想撿漏釣魚，排在他上面根本買不到或會誤判價差。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-amber">空窗Ask</span> 天價殘單</div>
+          <div class="gd">正常價位的賣單剛被掃光、盤面上只剩超高價賣單（近 24h 高價成交量不到 5%）。模型已自動把估算賣價壓回合理區間。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-red">無量死水</span> 根本沒成交</div>
+          <div class="gd">7 天內完全 0 成交，卻有超大買賣價差。看似利潤很高，掛單下去只是白白浪費掛單格。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-cyan">⚡結構劇變</span> 行情突變</div>
+          <div class="gd">價格或成交量突然異變（常見於改版／活動）。模型自動縮短記憶半衰期，加速忘掉舊行情、只看最新盤面。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-amber">🛡護盾暫避</span> 變動期保護</div>
+          <div class="gd">大改版或市場規則切換後 48 小時內的冷門裝備，風險太高先暫時避開不推薦。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt"><span class="flag-tag flag-red">18%稅</span> 特殊高稅物品</div>
+          <div class="gd">一般物品市場賣出稅率為 4%，但牛鈴袋（Bag of 10 Cowbells）等商城品稅率高達 18%，系統已精確按每件無條件捨去計算實拿金額。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gloss-sec">
+      <h3>📊 表格欄位與英文縮寫白話對照</h3>
+      <div class="gloss-grid">
+        <div class="gloss-item">
+          <div class="gt">扣稅淨利（r_net）與 預期報酬（E[r]）</div>
+          <div class="gd"><strong>r_net</strong>＝順利按建議價買進並賣出，扣稅後賺幾％。<br><strong>E[r]</strong>＝把「買到但賣不掉，最後被迫降價認賠」的風險一起算進去的真實平均報酬；只要 E[r] ≤ 0 就直接否決。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">綜合勝率（P_win）與 樣本數（N）</div>
+          <div class="gd"><strong>P_win ＝ 買到機率 × 買到後獲利賣出機率</strong>。<br><strong>N</strong> 是 30 天歷史回測累積的有效樣本數；累積越久 N 越大、勝率越有把握。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">價格條件流量（Λb / Λa）</div>
+          <div class="gd"><strong>Λb</strong>＝過去每小時有多少件在你的「買價附近」成交；<strong>Λa</strong>＝每小時有多少件在你的「賣價附近」成交。兩邊都有量才買得進、賣得掉。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">價差實拿係數（κ）與 改回 10% 區間</div>
+          <div class="gd"><strong>κ（kappa）</strong>＝實戰賣出時常需小幅改價，保守估計實拿原價差的比例（預設約 0.70）。<br><strong>10%區間</strong>＝模擬官方恢復 ±10% 限價帶時，這筆單是否依然有賺頭，防止卡貨。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gloss-sec">
+      <h3>⚙️ 掛單模式與個人作息參數</h3>
+      <div class="gloss-grid">
+        <div class="gloss-item">
+          <div class="gt"><span class="pill blue">壓1檔</span> vs <span class="pill amber">原價排隊</span></div>
+          <div class="gd"><strong>壓 1 檔</strong>：買單比最高買價高 1 格、賣單比最低賣價低 1 格，搶第一名最快成交。<br><strong>原價排隊</strong>：直接跟現有第一名同價排隊，賺的價差大一點但成交較慢。系統會自動幫你挑日賺高的模式。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">login_h / τ / φ（排隊競爭三參數）</div>
+          <div class="gd"><strong>login_h</strong>＝你幾小時看一次遊戲改單。<br><strong>τ（tau）</strong>＝掛第一名平均幾小時會被同行壓 1 檔（預設 3h）。<br><strong>φ（phi）</strong>＝綜合兩者算出你能穩坐第一名的時間比例。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">小額探針單 ＆ 個人作息倍率（η_user）</div>
+          <div class="gd"><strong>完全選配！</strong>懶得記帳直接忽略即可。如果未來實戰有記帳或按「⚡被壓單 +1」，系統會只在本機（不公開）自動校準你自己的真實 τ 與週轉速度 η_user。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">同狀態資料進度 / 漏抓期數</div>
+          <div class="gd">每當官方開／關 ±10% 限價帶，市場規則不同，模型只用「同規則」的資料評分（滿 720 期＝30 天成熟）。免費雲端偶爾漏抓 1～2 小時很正常，系統已有防呆不影響準度。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="tipPop" role="tooltip"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -485,19 +626,19 @@
     scroll: '捲軸', unknown: '其他'
   };
   const TREND_META = {
-    SIDEWAYS: { label: '盤整', cls: 'green' },
-    UP_MILD:  { label: '緩漲', cls: 'blue' },
-    OVERHEAT: { label: '過熱', cls: 'amber' },
-    DOWN:     { label: '緩跌', cls: 'amber' },
-    CRASH:    { label: '🚨急跌', cls: 'red' }
+    SIDEWAYS: { label: '盤整', cls: 'green', tip: '盤整（最推薦搬磚）：最近 7 天價格平穩橫走（漲幅 ≤ +5% 且無明顯下跌），買到後不怕立刻跌價套牢。' },
+    UP_MILD:  { label: '緩漲', cls: 'blue',  tip: '緩漲（順風不錯）：7 天溫和上漲 +5%～+15%，且近 24h 未明顯回跌（≥ -2%），買氣偏強，模型微幅加分。' },
+    OVERHEAT: { label: '過熱', cls: 'amber', tip: '過熱（小心追高）：短時間漲太兇（7 天 > +15% 或 24h > +12%），怕買在山頂反轉套牢，模型自動打折（0.82x）。' },
+    DOWN:     { label: '緩跌', cls: 'amber', tip: '緩跌（小心套牢）：價格正在慢慢往下滑（約 -4%～-10%），買到後可能賣不回原價，模型會依跌幅扣分。' },
+    CRASH:    { label: '🚨急跌', cls: 'red',  tip: '急跌（別接刀！）：價格正在跳水（跌幅 ≥ 10% 或現價比 24h 均價急砸 ≥ 8%），極易套牢，模型重罰並壓低分數上限。' }
   };
   const FLAG_META = {
-    FAKE_BID: { label: '釣魚Bid', cls: 'flag-red' },
-    SPIKE_ASK: { label: '空窗Ask', cls: 'flag-amber' },
-    DOWNTREND_CRASH: { label: '🚨急跌接刀', cls: 'flag-red' },
-    ILLIQUID_WIDE_SPREAD: { label: '無量死水', cls: 'flag-red' },
-    REGIME_SHOCK: { label: '⚡結構劇變', cls: 'flag-cyan' },
-    PATCH_SHIELD_SKIP: { label: '🛡護盾暫避', cls: 'flag-amber' }
+    FAKE_BID:             { label: '釣魚Bid',   cls: 'flag-red',   tip: '釣魚 Bid：盤面最高買單遠低於公允市價（<65%），屬於等人手滑的假買單，不能當真買價。' },
+    SPIKE_ASK:            { label: '空窗Ask',   cls: 'flag-amber', tip: '空窗 Ask：便宜賣單剛好被掃空，只剩天價賣單（高價量占比 <5%），模型已自動把估算賣價壓回合理區間。' },
+    DOWNTREND_CRASH:      { label: '🚨急跌接刀', cls: 'flag-red',   tip: '急跌接刀：價格正在崩盤跳水，現在掛買單風險極高，建議先觀望。' },
+    ILLIQUID_WIDE_SPREAD: { label: '無量死水',   cls: 'flag-red',   tip: '無量死水：7 天完全 0 成交但買賣價差很大，掛單只是浪費掛單格。' },
+    REGIME_SHOCK:         { label: '⚡結構劇變', cls: 'flag-cyan',  tip: '結構劇變：價格或成交量突然異變（常見於改版／活動），模型已自動縮短記憶半衰期，改看最新行情。' },
+    PATCH_SHIELD_SKIP:    { label: '🛡護盾暫避', cls: 'flag-amber', tip: '護盾暫避：規則變動 48 小時內的冷門裝備，風險過高暫時跳過不推。' }
   };
 
   // --- Exact MWI Tick Ladder (+0: 1x, +1..+20: 5x) & Per-Unit Floor Tax ---
@@ -913,11 +1054,13 @@
       const b = it.c_best;
       const isVeto = !b || b.veto_neg_ev || b.over_budget || b.q_deploy <= 0;
       const trMeta = TREND_META[it.trend] || TREND_META.SIDEWAYS;
-      const flagsHtml = it.flags.map(f => FLAG_META[f] ? `<span class="flag-tag ${FLAG_META[f].cls}">${FLAG_META[f].label}</span>` : '').join(' ');
-      const taxTag = it.tax > 0.05 ? `<span class="flag-tag flag-red">${Math.round(it.tax*100)}%稅</span>` : '';
+      const flagsHtml = it.flags.map(f => FLAG_META[f] ? `<span class="flag-tag ${FLAG_META[f].cls} has-tip" data-tip="${FLAG_META[f].tip}">${FLAG_META[f].label}</span>` : '').join(' ');
+      const taxTag = it.tax > 0.05 ? `<span class="flag-tag flag-red has-tip" data-tip="特殊高稅率物品（賣出扣 ${Math.round(it.tax*100)}% 稅，每件無條件捨去），比一般物品 4% 高很多，系統已精確扣稅。">${Math.round(it.tax*100)}%稅</span>` : '';
       const modePill = !b ? `<span class="muted">無雙邊</span>`
-        : (isVeto ? `<span class="pill red" style="padding:1px 6px;font-size:10px;">否決</span>`
-          : (b.mode === 'front' ? `<span class="pill blue" style="padding:1px 6px;font-size:10px;">壓1檔</span>` : `<span class="pill amber" style="padding:1px 6px;font-size:10px;">原價排隊</span>`));
+        : (isVeto ? `<span class="pill red has-tip" style="padding:1px 6px;font-size:10px;" data-tip="被模型否決：可能因預期報酬 ≤ 0、改回 10% 限價帶會虧錢、單件超本金或同狀態資料未滿 12 小時。">否決</span>`
+          : (b.mode === 'front'
+              ? `<span class="pill blue has-tip" style="padding:1px 6px;font-size:10px;" data-tip="壓 1 檔模式：買價比最高 Bid 高 1 格、賣價比最低 Ask 低 1 格，搶排第一名最快成交。">壓1檔</span>`
+              : `<span class="pill amber has-tip" style="padding:1px 6px;font-size:10px;" data-tip="原價排隊模式：直接掛在現有第一名同價位排隊，省下 2 格價差、利潤較厚但成交較慢。">原價排隊</span>`));
 
       const priceHtml = b
         ? `<div>${modePill} <span class="mono copy-price" data-copy="${b.b_eff}" title="點複製買價">${fmtGP(b.b_eff)}</span> → <span class="mono copy-price" data-copy="${b.a_eff}" title="點複製賣價">${fmtGP(b.a_eff)}</span></div>
@@ -963,7 +1106,7 @@
         <td>${winHtml}</td>
         <td>${liqHtml}</td>
         <td>
-          <span class="pill ${trMeta.cls}">${trMeta.label}</span>
+          <span class="pill ${trMeta.cls} has-tip" data-tip="${trMeta.tip}">${trMeta.label}</span>
           <span class="sub-txt mono">7d ${fmtPct(it.g_7d, true)}</span>
         </td>
         <td>${gpHtml}</td>
@@ -1029,15 +1172,15 @@
 
     const bm = it.c_best;
     document.getElementById('mMetricsGrid').innerHTML = [
-      ['即時 Bid / Ask', `${fmtExact(it.b_live)} / ${fmtExact(it.a_live)}`],
-      ['24h 同狀態成交額 / 件數', `${fmtGP(it.g_24h)} / ${fmtGP(it.v_24h)}`],
-      ['賣方倒貨 / 買方掃貨', `${Math.round(it.s_bid*100)}% / ${Math.round((1-it.s_bid)*100)}%`],
-      ['參考價趨勢 7d / 24h / Live', `${fmtPct(it.g_7d,true)} / ${fmtPct(it.g_24h_p,true)} / ${fmtPct(it.g_live,true)}`],
-      ['有效樣本 N_eff / 買成交', bm ? `${bm.n_eff.toFixed(1)} / ${bm.n_eff_buy.toFixed(1)}` : '--'],
-      ['強制出清預估 r_fail', bm ? fmtPct(bm.r_fail, true) : '--'],
-      ['參考價波動率 σ_24h', fmtPct(it.sigma_24h)],
-      ['雙向平衡 / 流動性', `${it.f_balance.toFixed(2)} / ${it.f_liq.toFixed(2)}`]
-    ].map(([k, v]) => `<div class="kv"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+      ['即時 Bid / Ask', `${fmtExact(it.b_live)} / ${fmtExact(it.a_live)}`, '目前市場最高買單（Bid）與最低賣單（Ask）。'],
+      ['24h 同狀態成交額 / 件數', `${fmtGP(it.g_24h)} / ${fmtGP(it.v_24h)}`, '近 24 小時（僅算同規則狀態）的總成交金幣與總件數。'],
+      ['賣方倒貨 / 買方掃貨', `${Math.round(it.s_bid*100)}% / ${Math.round((1-it.s_bid)*100)}%`, '賣方倒貨＝有人直接賣給買單（幫你買到）；買方掃貨＝有人直接買走賣單（幫你賣掉）。越接近 50% / 50% 越容易雙邊成交！'],
+      ['參考價趨勢 7d / 24h / Live', `${fmtPct(it.g_7d,true)} / ${fmtPct(it.g_24h_p,true)} / ${fmtPct(it.g_live,true)}`, '過去 7 天、24 小時及即時價格的漲跌幅，用來判斷盤整／緩漲／過熱／急跌。'],
+      ['有效樣本 N_eff / 買成交', bm ? `${bm.n_eff.toFixed(1)} / ${bm.n_eff_buy.toFixed(1)}` : '--', '歷史回測累積的獨立有效樣本數，越大代表勝率估計越穩健。'],
+      ['強制出清預估 r_fail', bm ? fmtPct(bm.r_fail, true) : '--', '萬一買到後 24 小時內賣不掉、被迫直接砍給買盤認賠時的預估虧損率。'],
+      ['參考價波動率 σ_24h', fmtPct(it.sigma_24h), '24 小時價格震盪幅度。波動太大容易買了就被套牢，模型會適當扣分。'],
+      ['雙向平衡 / 流動性', `${it.f_balance.toFixed(2)} / ${it.f_liq.toFixed(2)}`, '兩項皆為 0～1 分。雙向平衡越高代表買賣兩邊都有人成交；流動性越高代表成交金額大且每小時都有交易。']
+    ].map(([k, v, tip]) => `<div class="kv has-tip" data-tip="${tip}"><div class="k">${k} <span class="tip-q">?</span></div><div class="v">${v}</div></div>`).join('');
 
     await drawItemChart(it);
   }
@@ -1413,11 +1556,13 @@
       const hdrPill = document.getElementById('hdrBandPill');
       if (bandNow === null || bandNow === undefined) {
         hdrPill.textContent = '⚠️ 區間關閉（暫時狀態）';
-        hdrPill.className = 'pill red';
+        hdrPill.className = 'pill red has-tip';
+        hdrPill.dataset.tip = '官方目前暫時關閉了 ±10% 市場限價帶，價格波動較大；等官方恢復 ±10% 後將重啟正式 30 天校準。';
         document.getElementById('stBandState').textContent = '區間關閉（無上下限）';
       } else {
         hdrPill.textContent = `±${Math.round(bandNow * 100)}% 區間開啟`;
-        hdrPill.className = 'pill green';
+        hdrPill.className = 'pill green has-tip';
+        hdrPill.dataset.tip = `官方市場 ±${Math.round(bandNow * 100)}% 限價帶正常啟用中，所有建議買賣價已自動夾在合法上下限內。`;
         document.getElementById('stBandState').textContent = `±${Math.round(bandNow * 100)}% 正常區間`;
       }
 
@@ -1491,6 +1636,55 @@
       btn.classList.add('active');
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     });
+  });
+
+  document.getElementById('btnGlossary').addEventListener('click', () => document.getElementById('glossaryModal').classList.add('open'));
+  document.getElementById('gCloseBtn').addEventListener('click', () => document.getElementById('glossaryModal').classList.remove('open'));
+  document.getElementById('glossaryModal').addEventListener('click', (e) => { if (e.target.id === 'glossaryModal') document.getElementById('glossaryModal').classList.remove('open'); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.getElementById('detailModal').classList.remove('open');
+      document.getElementById('glossaryModal').classList.remove('open');
+    }
+  });
+
+  // Floating tooltip controller (never clipped by table overflow)
+  const tipPop = document.getElementById('tipPop');
+  let activeTipEl = null;
+  function positionTip(x, y) {
+    const pad = 12;
+    const rect = tipPop.getBoundingClientRect();
+    let left = x + 14;
+    let top = y + 16;
+    if (left + rect.width + pad > window.innerWidth) left = Math.max(pad, x - rect.width - 14);
+    if (top + rect.height + pad > window.innerHeight) top = Math.max(pad, y - rect.height - 14);
+    tipPop.style.left = left + 'px';
+    tipPop.style.top = top + 'px';
+  }
+  document.body.addEventListener('mouseover', (ev) => {
+    const el = ev.target.closest('[data-tip]');
+    if (!el) return;
+    activeTipEl = el;
+    tipPop.textContent = el.dataset.tip.replace(/\\n/g, '\n');
+    tipPop.classList.add('show');
+    positionTip(ev.clientX, ev.clientY);
+  });
+  document.body.addEventListener('mousemove', (ev) => {
+    if (activeTipEl && tipPop.classList.contains('show')) positionTip(ev.clientX, ev.clientY);
+  });
+  document.body.addEventListener('mouseout', (ev) => {
+    if (!activeTipEl) return;
+    const rel = ev.relatedTarget;
+    if (rel && activeTipEl.contains(rel)) return;
+    const nextTip = rel && rel.closest ? rel.closest('[data-tip]') : null;
+    if (nextTip && nextTip !== activeTipEl) {
+      activeTipEl = nextTip;
+      tipPop.textContent = nextTip.dataset.tip.replace(/\\n/g, '\n');
+      positionTip(ev.clientX, ev.clientY);
+      return;
+    }
+    activeTipEl = null;
+    tipPop.classList.remove('show');
   });
 
   document.getElementById('btnLiveSync').addEventListener('click', () => syncLiveOfficialApi(false));
