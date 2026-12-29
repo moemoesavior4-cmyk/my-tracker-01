@@ -294,10 +294,10 @@
         <input type="text" id="inpSearch" placeholder="例: milk, tea, +10" style="width:185px" />
       </div>
       <div class="field">
-        <label>強化篩選</label>
+        <label class="has-tip" data-tip="已強化裝備（+1～+20）多為專職強化師緊盯盤面、逆向選擇風險高，因此預設只看 +0 物品；若想查強化裝行情仍可手動切回「全部」。">強化篩選 <span class="tip-q">?</span></label>
         <select id="selEnh">
+          <option value="0" selected>只看 +0（預設，避開專職強化師）</option>
           <option value="all">全部 (+0 ~ +20)</option>
-          <option value="0">只看 +0</option>
           <option value="enh">只看強化裝 (+1~+20)</option>
         </select>
       </div>
@@ -440,8 +440,8 @@
       <div class="field">
         <label>排除強化裝</label>
         <select id="selPortEnh">
-          <option value="all">包含全部</option>
-          <option value="0">只選 +0 高週轉品</option>
+          <option value="0" selected>只選 +0 高週轉品（預設）</option>
+          <option value="all">包含全部 (+0 ~ +20)</option>
         </select>
       </div>
       <button class="btn primary" id="btnCalcPortfolio">🧮 重新試算最佳配置</button>
