@@ -218,6 +218,11 @@
       <div class="sub">Opus 5.6 + Carbon 聯合審計定案｜強化 5x 階梯｜每件取整稅｜官方估值區間｜價格條件流量 Λ｜探針測 τ</div>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <select id="selLang" class="has-tip" data-tip="切換全站物品名稱語言（繁體中文 / 简体中文 / English）。點選物品列自動複製名稱時也會跟著這裡選的語言！搜尋框隨時支援三語混合搜尋。" style="padding:6px 10px; font-size:12px; font-weight:600;">
+        <option value="zh-TW">🌐 繁體中文</option>
+        <option value="zh">🌐 简体中文</option>
+        <option value="en">🌐 English</option>
+      </select>
       <button class="btn" id="btnGlossary">📖 術語說明</button>
       <button class="btn primary" id="btnLiveSync">🔄 疊加最新官方市價</button>
       <button class="btn" id="btnReloadCloud">☁️ 重載雲端資料</button>
@@ -292,8 +297,8 @@
         </select>
       </div>
       <div class="field">
-        <label>搜尋物品 / 強化 (如 +12)</label>
-        <input type="text" id="inpSearch" placeholder="例: milk, tea, +10" style="width:185px" />
+        <label class="has-tip" data-tip="支援繁體中文、简体中文、英文與物品 ID 混合搜尋！不管目前右上角切換成哪種語言，直接輸入任一語言名稱都能搜到。">搜尋物品 / 強化 (三語皆可) <span class="tip-q">?</span></label>
+        <input type="text" id="inpSearch" placeholder="例: 空靈布料, 空灵, milk, +10" style="width:205px" />
       </div>
       <div class="field">
         <label class="has-tip" data-tip="已強化裝備（+1～+20）多為專職強化師緊盯盤面、逆向選擇風險高，因此預設只看 +0 物品；若想查強化裝行情仍可手動切回「全部」。">強化篩選 <span class="tip-q">?</span></label>
@@ -431,7 +436,7 @@
         </select>
       </div>
       <div class="field">
-        <label class="has-tip" data-tip="防止多個掛單格表面分散在不同裝備（如 Anchorbound、Maelstrom、Kraken），實質卻 100% 重倉同一個「賢者之石」或同一個技能書池！">同煉金母體池上限 <span class="tip-q">?</span></label>
+        <label class="has-tip" data-tip="防止多個掛單格表面分散在不同 +0 高價裝備（如錨定胸甲、怒濤胸甲、克拉肯皮衣），實質卻 100% 重倉押在同一個「賢者之石」接盤池上！">賢石池合計上限 <span class="tip-q">?</span></label>
         <select id="selMaxPoolShare">
           <option value="0.25">25%（嚴格分散）</option>
           <option value="0.30" selected>30%（推薦防集中）</option>
@@ -602,23 +607,23 @@
     </div>
 
     <div class="gloss-sec">
-      <h3>⚓ 煉金 Transmute 基本面錨點（純唯讀提示，不干擾 v2.2 分數）</h3>
+      <h3>⚓ 賢者之石轉化接盤價（純唯讀提示，不干擾 v2.2 分數）</h3>
       <div class="gloss-grid">
         <div class="gloss-item">
-          <div class="gt"><span class="flag-tag flag-purple">⚓賢石底 / 書池底 / 煉金底</span></div>
-          <div class="gd">很多 +0 高價裝可透過煉金 Transmute 點出賢者之石（自回遞迴），垃圾技能書則會不斷重洗整池直到出大獎書（不動點）。系統依官方配方自動算出煉金師的損益地板價 <code>EV_bid～EV_ask</code>。</div>
+          <div class="gt"><span class="flag-tag flag-purple">⚓賢石接盤</span> 高價 +0 裝備硬地板</div>
+          <div class="gd">專注追蹤可轉化賢者之石的高價 +0 裝備（接盤價 ≥ 1M）。因單件金額大，煉金動作時間成本佔比 &lt;1%（相較點金精華 ~42M/日幾乎可忽略），故由賢石 Bid/Ask 推算的接盤價 <code>EV_bid～EV_ask</code> 極為穩定；小額點金／分解／低價書因隨裝備日利變動過大，刻意不硬估。</div>
         </div>
         <div class="gloss-item">
-          <div class="gt"><span class="flag-tag flag-green">🛡底墊</span> vs <span class="flag-tag flag-amber">⚠️賣超煉金底</span></div>
-          <div class="gd"><strong>🛡底墊</strong>＝建議買價在煉金地板內，下面有煉金師托底，下檔風險較小。<br><strong>⚠️賣超煉金底</strong>＝建議賣價高過煉金師損益上限 6% 以上，煉金師不會掃這張賣單，出貨會比較慢。</div>
+          <div class="gt"><span class="flag-tag flag-green">🛡底墊</span> vs <span class="flag-tag flag-amber">⚠️賣超賢石底</span></div>
+          <div class="gd"><strong>🛡底墊</strong>＝建議買價在賢石保守接盤價內，下檔有煉金師托底。<br><strong>⚠️賣超賢石底</strong>＝建議賣價高過煉金師自用上限 6% 以上，煉金買盤會縮手、出貨可能較慢。</div>
         </div>
         <div class="gloss-item">
-          <div class="gt"><span class="flag-tag flag-red">🚨母體下跌</span> / <span class="flag-tag flag-green">💎低於煉金底</span></div>
-          <div class="gd"><strong>🚨母體下跌</strong>＝近 24h 賢者之石或池內大獎書已下跌 ≥4%，但裝備賣價還沒跟跌，提前預警勿接刀！<br><strong>💎低於煉金底</strong>＝連市場 Ask 都低於煉金保守底價，屬於潛在低估錯價。</div>
+          <div class="gt"><span class="flag-tag flag-red">🚨賢石下跌</span> / <span class="flag-tag flag-green">💎低於賢石底</span></div>
+          <div class="gd"><strong>🚨賢石下跌</strong>＝近 24h 賢者之石已下跌 ≥4%，但裝備賣價還沒跟跌，提前預警勿接刀！<br><strong>💎低於賢石底</strong>＝連市場 Ask 都低於賢石保守接盤價，煉金師接盤意願極高。</div>
         </div>
         <div class="gloss-item">
-          <div class="gt">同煉金母體池分散上限（多格配置）</div>
-          <div class="gd">避免 8 格裡同時買 5 件不同的賢石裝備（表面分散、其實重倉壓賢石）。預設限制同一母體池最多佔總本金 30%。</div>
+          <div class="gt">賢石池合計上限（多格配置）</div>
+          <div class="gd">避免 8 格裡同時買 5 件不同的賢石裝備（表面分散、其實重倉壓賢者之石）。預設限制賢石錨定裝備合計最多佔總本金 30%。</div>
         </div>
       </div>
     </div>
@@ -650,6 +655,7 @@
 <div id="tipPop" role="tooltip"></div>
 <div class="toast" id="toast"></div>
 
+<script src="official-locale.js"></script>
 <script>
 (() => {
   'use strict';
@@ -658,6 +664,29 @@
   const OFFICIAL_MV_URL = 'https://www.milkywayidle.com/game_data/market_values.json';
   const LS_WATCH = 'mwi_flip_watchlist_v21';
   const LS_JOURNAL = 'mwi_flip_journal_v21';
+  const LS_LANG = 'mwi_flip_item_lang_v1';
+  const LOCALE_ITEMS = (window.MWI_OFFICIAL_LOCALE && window.MWI_OFFICIAL_LOCALE.items) || {};
+  let itemLang = localStorage.getItem(LS_LANG) || 'zh-TW';
+  if (!['zh-TW', 'zh', 'en'].includes(itemLang)) itemLang = 'zh-TW';
+
+  function getLangIdx() { return itemLang === 'zh' ? 1 : (itemLang === 'en' ? 2 : 0); }
+  function locItemName(hrid, fallback = '') {
+    const k = String(hrid || '').replace(/^\/items\//, '');
+    const arr = LOCALE_ITEMS[k];
+    if (Array.isArray(arr)) {
+      const v = arr[getLangIdx()] || arr[2] || arr[0];
+      if (v) return v;
+    }
+    return fallback || k;
+  }
+  function allLangNames(hrid, fallback = '') {
+    const k = String(hrid || '').replace(/^\/items\//, '');
+    const arr = LOCALE_ITEMS[k];
+    return Array.isArray(arr) ? `${arr[0] || ''} ${arr[1] || ''} ${arr[2] || ''} ${fallback}` : String(fallback || k);
+  }
+  function cleanCopyName(name) {
+    return String(name || '').replace(/\s*★$/, '').trim();
+  }
 
   const CAT_LABELS = {
     ability_book: '技能書', currency: '貨幣/商城', drink: '茶與咖啡',
@@ -679,8 +708,8 @@
     ILLIQUID_WIDE_SPREAD: { label: '無量死水',   cls: 'flag-red',   tip: '無量死水：7 天完全 0 成交但買賣價差很大，掛單只是浪費掛單格。' },
     REGIME_SHOCK:         { label: '⚡結構劇變', cls: 'flag-cyan',  tip: '結構劇變：價格或成交量突然異變（常見於改版／活動），模型已自動縮短記憶半衰期，改看最新行情。' },
     PATCH_SHIELD_SKIP:    { label: '🛡護盾暫避', cls: 'flag-amber', tip: '護盾暫避：規則變動 48 小時內的冷門裝備，風險過高暫時跳過不推。' },
-    ANCHOR_DRIVER_DROP:   { label: '🚨母體下跌', cls: 'flag-red',   tip: '領先預警：此物品的煉金母體（如賢者之石或池內大獎書）近 24h 已下跌 ≥4%，但目前賣價還沒跟跌，慎防補跌接刀！' },
-    ANCHOR_UNDERVALUED:   { label: '💎低於煉金底', cls: 'flag-green', tip: '潛在低估：目前市場賣價（Ask）低於煉金 Transmute 保守地板價，煉金師接盤意願高。' }
+    ANCHOR_DRIVER_DROP:   { label: '🚨賢石下跌', cls: 'flag-red',   tip: '領先預警：賢者之石近 24h 已下跌 ≥4%，但此裝備目前賣價還沒跟跌，慎防補跌接刀！' },
+    ANCHOR_UNDERVALUED:   { label: '💎低於賢石底', cls: 'flag-green', tip: '潛在低估：目前市場賣價（Ask）低於賢石保守接盤價，煉金師接盤意願極高。' }
   };
 
   // --- Exact MWI Tick Ladder (+0: 1x, +1..+20: 5x) & Per-Unit Floor Tax ---
@@ -1061,7 +1090,7 @@
         if (!it.c_best || it.c_best.veto_neg_ev || it.c_best.over_budget || it.c_best.q_deploy <= 0) return false;
       }
       if (q) {
-        const hay = `${it.name} ${it.id} +${it.enh} ${CAT_LABELS[it.cat] || ''}`.toLowerCase();
+        const hay = `${allLangNames(it.id, it.name)} ${it.id} +${it.enh} ${CAT_LABELS[it.cat] || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1070,7 +1099,7 @@
     const valOf = (it) => {
       const b = it.c_best;
       switch (sortBy) {
-        case 'name': return it.name;
+        case 'name': return locItemName(it.id, it.name);
         case 'est_daily_gp': return b ? b.est_daily_gp : -1;
         case 'p_win': return b ? b.p_win : -1;
         case 'e_r': return b ? b.e_r : -99;
@@ -1085,7 +1114,7 @@
       const aValid = a.c_best && !a.c_best.veto_neg_ev && !a.c_best.over_budget && a.c_best.q_deploy > 0 ? 1 : 0;
       const bValid = b.c_best && !b.c_best.veto_neg_ev && !b.c_best.over_budget && b.c_best.q_deploy > 0 ? 1 : 0;
       if (aValid !== bValid) return bValid - aValid;
-      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'name') return locItemName(a.id, a.name).localeCompare(locItemName(b.id, b.name), itemLang === 'en' ? 'en' : 'zh-Hant');
       const va = valOf(a), vb = valOf(b);
       if (vb !== va) return vb - va;
       return (b.c_best?.flip_score || 0) - (a.c_best?.flip_score || 0);
@@ -1115,15 +1144,16 @@
       let tmHtml = '';
       if (it.tm && it.tm.anchored) {
         const tm = it.tm;
+        const drvName = locItemName(tm.driver, tm.driver_name);
         const drvTxt = tm.drv_chg_24h !== null && tm.drv_chg_24h !== undefined ? `｜母體24h ${fmtPct(tm.drv_chg_24h, true)}` : '';
-        const tmTip = `煉金 Transmute 基本面錨點（母體：${tm.driver_name}｜最優觸媒：${tm.cat}，成功率 ${(tm.p*100).toFixed(1)}%${drvTxt}）\\n保守地板 EV_bid：${fmtGP(tm.ev_bid)} ～ 煉金上限 EV_ask：${fmtGP(tm.ev_ask)}\\n此物品市價緊貼煉金期望值，買在地板內較安全，賣高於上限煉金師不會掃貨。`;
+        const tmTip = `煉金 Transmute 基本面錨點（母體：${escAttr(drvName)}｜最優觸媒：${tm.cat}，成功率 ${(tm.p*100).toFixed(1)}%${drvTxt}）\\n保守地板 EV_bid：${fmtGP(tm.ev_bid)} ～ 煉金上限 EV_ask：${fmtGP(tm.ev_ask)}\\n此物品市價緊貼煉金期望值，買在地板內較安全，賣高於上限煉金師不會掃貨。`;
         tmHtml += `<span class="flag-tag flag-purple has-tip" data-tip="${tmTip}">⚓${tm.label} ${fmtGP(tm.ev_bid)}</span>`;
         if (b && !isVeto) {
           if (b.b_eff <= tm.ev_bid * 1.02) {
             tmHtml += ` <span class="flag-tag flag-green has-tip" data-tip="安全氣囊：建議買價 ${fmtGP(b.b_eff)} 在煉金保守地板 ${fmtGP(tm.ev_bid)} 附近或下方，下檔有煉金師托底。">🛡底墊</span>`;
           }
           if (b.a_eff > tm.ev_ask * 1.06) {
-            tmHtml += ` <span class="flag-tag flag-amber has-tip" data-tip="煉金天花板提醒：建議賣價 ${fmtGP(b.a_eff)} 高於煉金師損益上限 ${fmtGP(tm.ev_ask)}（+${(((b.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金師買下去會虧錢，出貨可能較慢！">⚠️賣超煉金底</span>`;
+            tmHtml += ` <span class="flag-tag flag-amber has-tip" data-tip="賢石天花板提醒：建議賣價 ${fmtGP(b.a_eff)} 高於煉金師自用上限 ${fmtGP(tm.ev_ask)}（+${(((b.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金師買下去不如直接買賢石，出貨可能較慢！">⚠️賣超賢石底</span>`;
           }
         }
       }
@@ -1161,12 +1191,14 @@
         : `<span class="muted mono">${b?.over_budget ? '超出本金' : '0 (否決)'}</span>`;
 
       const sc = b ? b.flip_score : 0;
+      const dispName = locItemName(it.id, it.name);
+      const copyNm = cleanCopyName(dispName);
 
       return `<tr class="row-item ${isVeto ? 'row-vetoed' : ''}" data-key="${it.key}">
         <td>
           <div class="item-title">
             <button class="star-btn ${watchlist.has(it.key) ? 'on' : ''}" data-star="${it.key}">★</button>
-            <span class="copy-name" data-tip="點此列即可自動複製名稱「${escAttr(it.name.replace(/\s*★$/, ''))}」並同時開啟歷史走勢詳情！">${it.name}</span>
+            <span class="copy-name" data-tip="點此列即可自動複製名稱「${escAttr(copyNm)}」並同時開啟歷史走勢詳情！">${dispName}</span>
             ${it.enh > 0 ? `<span class="enh-tag">+${it.enh}</span>` : ''}
             ${taxTag} ${tmHtml} ${flagsHtml}
           </div>
@@ -1203,8 +1235,10 @@
     activeModalItem = it;
     document.getElementById('detailModal').classList.add('open');
 
+    const dispName = locItemName(it.id, it.name);
+    const copyNm = cleanCopyName(dispName);
     document.getElementById('mTitle').innerHTML =
-      `<span class="copy-name" data-copy-name="${escAttr(it.name.replace(/\s*★$/, ''))}" data-tip="點一下複製物品名稱">${it.name}</span> ${it.enh > 0 ? `<span class="enh-tag">+${it.enh} (5x階梯)</span>` : ''} <span class="pill">${CAT_LABELS[it.cat] || it.cat}</span> <span class="pill ${it.tax > 0.05 ? 'red' : ''}">稅率 ${Math.round(it.tax*100)}% (每件取整)</span>`;
+      `<span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${dispName}</span> ${it.enh > 0 ? `<span class="enh-tag">+${it.enh} (5x階梯)</span>` : ''} <span class="pill">${CAT_LABELS[it.cat] || it.cat}</span> <span class="pill ${it.tax > 0.05 ? 'red' : ''}">稅率 ${Math.round(it.tax*100)}% (每件取整)</span>`;
     const limTxt = it.mv_live
       ? (() => { const [lo, hi] = bandLimits(it.mv_live, 0.10, it.enh, it.sp); return ` ｜ 官方估值 ${fmtExact(it.mv_live)}（±10% 區間 ${fmtExact(lo)}～${fmtExact(hi)}）`; })()
       : '';
@@ -1240,7 +1274,7 @@
       }
       aBox.style.display = 'block';
       aBox.innerHTML = `<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:5px;">
-        <strong>⚓ 煉金 Transmute 基本面錨點（${tm.label} · 母體：${tm.driver_name}）</strong>
+        <strong>⚓ 煉金 Transmute 基本面錨點（${tm.label} · 母體：${locItemName(tm.driver, tm.driver_name)}）</strong>
         <span class="mono muted">最優觸媒 ${tm.cat}（p=${(tm.p*100).toFixed(1)}%）｜ 保守底 ${fmtGP(tm.ev_bid)} ～ 上限 ${fmtGP(tm.ev_ask)} ｜ 母體24h ${drvChgTxt}</span>
       </div><div style="color:#d6e3f8;">${diagTxt}</div>`;
     } else {
@@ -1427,7 +1461,7 @@
     journal.unshift(entry);
     saveJournal();
     recomputeAllClient();
-    showToast(`已建立「${it.name}${enh > 0 ? ' +' + enh : ''}」追蹤/探針卡`);
+    showToast(`已建立「${locItemName(it.id, it.name)}${enh > 0 ? ' +' + enh : ''}」追蹤/探針卡`);
   }
 
   function getExitPlaybook(tr, liveItem) {
@@ -1513,7 +1547,7 @@
         return `<div class="pos-card" data-uid="${tr.uid}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
-              <strong><span class="copy-name" data-copy-name="${escAttr(tr.name.replace(/\s*★$/, ''))}" data-tip="點一下複製物品名稱">${tr.name}</span> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</strong>
+              <strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(locItemName(tr.id, tr.name)))}" data-tip="點一下複製物品名稱">${locItemName(tr.id, tr.name)}</span> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</strong>
               <span class="pill ${tr.stage === 'holding' ? 'green' : 'blue'}" style="margin-left:6px;">${tr.stage === 'holding' ? '已買到持有中' : '掛買排隊中'}</span>
             </div>
             <span class="muted mono" style="font-size:11px;">建倉 ${fmtTime(tr.created_at)} · 被壓 ${tr.undercuts || 0} 次</span>
@@ -1545,7 +1579,7 @@
           : (tr.realized_gp > 0 ? `<span class="pill green">獲利完銷</span>` : `<span class="pill red">虧損/砍倉</span>`);
         return `<tr>
           <td class="mono muted" style="font-size:11px;">${fmtTime(tr.closed_at)}</td>
-          <td><strong><span class="copy-name" data-copy-name="${escAttr(tr.name.replace(/\s*★$/, ''))}" data-tip="點一下複製物品名稱">${tr.name}</span></strong> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</td>
+          <td><strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(locItemName(tr.id, tr.name)))}" data-tip="點一下複製物品名稱">${locItemName(tr.id, tr.name)}</span></strong> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</td>
           <td>${stPill}</td>
           <td class="mono">${fmtGP(tr.buy_price)} → ${tr.sell_price ? fmtGP(tr.sell_price) : '--'} × ${tr.qty}</td>
           <td class="mono ${tr.realized_gp > 0 ? 'pos' : (tr.realized_gp < 0 ? 'neg' : 'muted')}">${tr.status === 'nofill' ? '0' : `${fmtGP(tr.realized_gp)} (${fmtPct(tr.realized_roi, true)})`}</td>
@@ -1623,7 +1657,7 @@
     pBody.innerHTML = chosen.map((x, idx) => `
       <tr class="row-item" data-key="${x.it.key}">
         <td class="mono muted">#${idx + 1}</td>
-        <td><strong><span class="copy-name" data-tip="點此列即可自動複製名稱並同時開啟詳情">${x.it.name}</span></strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''} ${x.it.tm && x.it.tm.anchored ? `<span class="flag-tag flag-purple">⚓${x.it.tm.label}</span>` : ''}</td>
+        <td><strong><span class="copy-name" data-tip="點此列即可自動複製名稱並同時開啟詳情">${locItemName(x.it.id, x.it.name)}</span></strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''} ${x.it.tm && x.it.tm.anchored ? `<span class="flag-tag flag-purple">⚓${x.it.tm.label}</span>` : ''}</td>
         <td class="mono">${x.best.mode === 'front' ? '<span class="pill blue">壓1檔</span>' : '<span class="pill amber">排隊</span>'} ${fmtGP(x.best.b_eff)} → ${fmtGP(x.best.a_eff)}</td>
         <td class="mono">${fmtGP(x.best.c_deploy)} <span class="muted">(${x.best.q_deploy} 件)</span></td>
         <td class="mono">${fmtPct(x.best.p_win)}</td>
@@ -1795,6 +1829,21 @@
     tipPop.classList.remove('show');
   });
 
+  const selLangEl = document.getElementById('selLang');
+  selLangEl.value = itemLang;
+  selLangEl.addEventListener('change', () => {
+    itemLang = selLangEl.value;
+    localStorage.setItem(LS_LANG, itemLang);
+    renderBoard();
+    renderJournal();
+    renderPortfolio();
+    if (activeModalItem && document.getElementById('detailModal').classList.contains('open')) {
+      openDetail(activeModalItem.key);
+    }
+    const langLabels = { 'zh-TW': '繁體中文', zh: '简体中文', en: 'English' };
+    showToast(`物品顯示與複製語言已切換為：${langLabels[itemLang] || itemLang}`);
+  });
+
   document.getElementById('btnLiveSync').addEventListener('click', () => syncLiveOfficialApi(false));
   document.getElementById('btnReloadCloud').addEventListener('click', () => loadCloudData().then(() => showToast('已重載雲端資料')));
   document.querySelectorAll('[data-budget]').forEach(b => b.addEventListener('click', () => { document.getElementById('inpBudget').value = b.dataset.budget; recomputeAllClient(); }));
@@ -1826,7 +1875,7 @@
     if (rowEl) {
       const it = computedItems.find(x => x.key === rowEl.dataset.key);
       if (it) {
-        const cleanName = it.name.replace(/\s*★$/, '');
+        const cleanName = cleanCopyName(locItemName(it.id, it.name));
         copyToClipboard(cleanName);
         showToast(`已複製物品名稱：${cleanName}`);
       }

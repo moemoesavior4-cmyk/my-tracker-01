@@ -977,8 +977,14 @@ def _eval_transmute_snapshot(
     default_tax: float,
     special_taxes: dict[str, float],
     alch_tea_mult: float,
+    time_cost_per_act: float = 3400.0,
 ) -> dict[str, dict[str, Any]]:
-    """Compute Transmute EV_bid (conservative floor) & EV_ask (ceiling) for all +0 transmutable items."""
+    """
+    Compute Philosopher's Stone Transmute breakeven floor (EV_bid) & ceiling (EV_ask)
+    for high-value +0 gear (>= 1M).
+    Small items / low-tier books / Coinify / Decompose are intentionally excluded because
+    their margins are dominated by per-alchemist gear speed & Coinify-Essence opportunity cost (~3.4K GP/act).
+    """
     pc_a, _, pc_m = _px0(md, mv, "/items/prime_catalyst")
     tc_a, _, tc_m = _px0(md, mv, "/items/catalyst_of_transmutation")
     pc_cost = pc_a or pc_m
@@ -990,92 +996,19 @@ def _eval_transmute_snapshot(
         ("Prime", alch_tea_mult * 1.25, pc_cost),
     ]
 
+    ps_hrid = "/items/philosophers_stone"
+    ps_name = catalog.get(ps_hrid, {}).get("n", "Philosopher's Stone")
     out: dict[str, dict[str, Any]] = {}
 
-    # 1) Ability Book Pools: exact Fixed-Point floor X* = p * sum(r_i * max(X*, s_i)) - p * C_cat - C_coin
-    book_pools: dict[tuple[tuple[str, float], ...], list[str]] = {}
     for hrid, info in catalog.items():
-        if info.get("c") != "ability_book":
-            continue
-        tm = info.get("tm")
-        if not tm or len(tm) < 2:
-            continue
-        sig = tuple(sorted((r[0], float(r[1])) for r in tm[1]))
-        book_pools.setdefault(sig, []).append(hrid)
-
-    for p_idx, (sig, members) in enumerate(sorted(book_pools.items(), key=lambda kv: kv[0][0][0]), 1):
-        first_info = catalog[members[0]]
-        sr = float(first_info["tm"][0])
-        sp_med = max(50, int(first_info.get("sp", 0) or 0) // 5)
-
-        sells_bid: list[tuple[float, float]] = []
-        sells_ask: list[tuple[float, float]] = []
-        top_book_hrid = members[0]
-        top_book_px = -1.0
-        for h_out, dr in sig:
-            oa, ob, om = _px0(md, mv, h_out)
-            tx = special_taxes.get(h_out, default_tax)
-            pb = (ob if ob > 0 else (om or oa)) * (1.0 - tx)
-            pa = oa if oa > 0 else (om or ob)
-            sells_bid.append((dr, pb))
-            sells_ask.append((dr, pa))
-            if pa > top_book_px:
-                top_book_px = pa
-                top_book_hrid = h_out
-
-        def _solve_fp(p_succ: float, c_cat: float, sells: list[tuple[float, float]]) -> float:
-            x = 0.0
-            for _ in range(120):
-                ev_o = sum(dr * max(x, s) for dr, s in sells)
-                nx = max(0.0, p_succ * ev_o - p_succ * c_cat - sp_med)
-                if abs(nx - x) <= 1e-3:
-                    x = nx
-                    break
-                x = nx
-            return x
-
-        best_cat = "None"
-        best_ev_bid = 0.0
-        best_ev_ask = 0.0
-        best_p = min(1.0, sr * alch_tea_mult)
-        for cname, mult, ccost in cat_options:
-            if cname != "None" and ccost <= 0:
-                continue
-            p_s = min(1.0, sr * mult)
-            evb = _solve_fp(p_s, ccost, sells_bid)
-            if evb > best_ev_bid:
-                best_ev_bid = evb
-                best_ev_ask = _solve_fp(p_s, ccost, sells_ask)
-                best_cat = cname
-                best_p = p_s
-
-        if best_ev_bid <= 0:
-            continue
-        top_name = catalog.get(top_book_hrid, {}).get("n", top_book_hrid)
-        pool_id = f"book_pool_{p_idx}"
-        for hrid in members:
-            out[hrid] = {
-                "pool": pool_id,
-                "label": "書池底",
-                "driver": top_book_hrid,
-                "driver_name": top_name,
-                "cat": best_cat,
-                "p": round(best_p, 4),
-                "ev_bid": round(best_ev_bid, 1),
-                "ev_ask": round(max(best_ev_bid, best_ev_ask), 1),
-                "is_book": True,
-            }
-
-    # 2) All Non-Book Items (Philosopher's Stone pool + Charms / Boss Mats / Key Fragments / Crushed PS)
-    for hrid, info in catalog.items():
-        if info.get("c") == "ability_book":
-            continue
         tm = info.get("tm")
         if not tm or len(tm) < 2:
             continue
         sr = float(tm[0])
         dt = tm[1]
         if sr <= 0.0 or not dt:
+            continue
+        if not any(r[0] == ps_hrid for r in dt):
             continue
 
         sp = int(info.get("sp", 0) or 0)
@@ -1084,26 +1017,15 @@ def _eval_transmute_snapshot(
 
         other_ev_bid = 0.0
         other_ev_ask = 0.0
-        has_ps = False
-        top_out_hrid = None
-        top_out_contrib = -1.0
-
         for h_out, dr, avg_cnt in dt:
             if h_out == hrid:
                 continue
-            if h_out == "/items/philosophers_stone":
-                has_ps = True
             oa, ob, om = _px0(md, mv, h_out)
             tx = special_taxes.get(h_out, default_tax)
             pb = (ob if ob > 0 else (om or oa)) * (1.0 - tx)
             pa = oa if oa > 0 else (om or ob)
-            cb = float(dr) * float(avg_cnt) * pb
-            ca = float(dr) * float(avg_cnt) * pa
-            other_ev_bid += cb
-            other_ev_ask += ca
-            if cb > top_out_contrib:
-                top_out_contrib = cb
-                top_out_hrid = h_out
+            other_ev_bid += float(dr) * float(avg_cnt) * pb
+            other_ev_ask += float(dr) * float(avg_cnt) * pa
 
         if other_ev_bid <= 0.0:
             continue
@@ -1117,32 +1039,21 @@ def _eval_transmute_snapshot(
                 continue
             p_s = min(1.0, sr * mult)
             denom = max(1e-6, 1.0 - p_s * self_r)
-            evb = (p_s * other_ev_bid - p_s * ccost - coin_fee) / denom
+            evb = (p_s * other_ev_bid - p_s * ccost - coin_fee - time_cost_per_act) / denom
             if evb > best_ev_bid:
                 best_ev_bid = evb
-                best_ev_ask = (p_s * other_ev_ask - p_s * ccost - coin_fee) / denom
+                best_ev_ask = (p_s * other_ev_ask - p_s * ccost - coin_fee - time_cost_per_act) / denom
                 best_cat = cname
                 best_p = p_s
 
-        if best_ev_bid < 1000.0:
+        if best_ev_bid < 1_000_000.0:
             continue
 
-        if has_ps:
-            pool_id = "ps_stone"
-            pool_label = "賢石底"
-            driver_id = "/items/philosophers_stone"
-            driver_name = catalog.get(driver_id, {}).get("n", "Philosopher's Stone")
-        else:
-            driver_id = top_out_hrid or hrid
-            driver_name = catalog.get(driver_id, {}).get("n", driver_id.replace("/items/", ""))
-            pool_id = "tm_" + driver_id.replace("/items/", "")
-            pool_label = "煉金底"
-
         out[hrid] = {
-            "pool": pool_id,
-            "label": pool_label,
-            "driver": driver_id,
-            "driver_name": driver_name,
+            "pool": "ps_stone",
+            "label": "賢石接盤",
+            "driver": ps_hrid,
+            "driver_name": ps_name,
             "cat": best_cat,
             "p": round(best_p, 4),
             "ev_bid": round(best_ev_bid, 1),
