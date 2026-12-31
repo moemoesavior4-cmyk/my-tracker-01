@@ -87,9 +87,12 @@
   }
   .field { display: flex; flex-direction: column; gap: 4px; }
   .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
-  input[type="text"], input[type="number"], select {
+  input[type="text"], input[type="password"], input[type="number"], select {
     background: var(--bg); color: var(--text); border: 1px solid var(--border);
     border-radius: 7px; padding: 7px 10px; font-size: 13px; outline: none;
+  }
+  @media (pointer: coarse) {
+    input[type="text"], input[type="password"], input[type="number"], select { font-size: 16px; }
   }
   input:focus, select:focus { border-color: var(--accent); }
   .btn {
@@ -208,6 +211,38 @@
   .gloss-item { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; }
   .gloss-item .gt { font-weight: 700; font-size: 13px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .gloss-item .gd { font-size: 12px; color: #bfd0ea; line-height: 1.55; }
+
+  /* Cloud Gist Auto-Ledger Section */
+  .gist-panel {
+    background: linear-gradient(180deg, rgba(79,156,255,.07), rgba(18,26,42,.95));
+    border: 1px solid rgba(79,156,255,.35);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .gist-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .gist-head h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .auto-sec-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; flex-wrap: wrap; margin: 16px 0 8px;
+  }
+  .auto-sec-head h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .progress-mini { height: 5px; background: var(--bg3); border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  .progress-mini > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); }
+  details.unmatched-box {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+    margin-top: 16px; padding: 10px 14px;
+  }
+  details.unmatched-box > summary {
+    cursor: pointer; font-weight: 700; font-size: 14px; list-style: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  details.unmatched-box > summary::-webkit-details-marker { display: none; }
+  details.unmatched-box[open] > summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .sec-divider { border: none; border-top: 1px dashed var(--border); margin: 26px 0 18px; }
 </style>
 </head>
 <body>
@@ -376,9 +411,101 @@
 
   <!-- TAB 2: JOURNAL & PROBE TAU & EXIT PLAYBOOK -->
   <section id="tab-journal" class="tab-panel">
+    <!-- CLOUD GIST CROSS-DEVICE AUTO-LEDGER -->
+    <div class="gist-panel" id="gistSyncPanel">
+      <div class="gist-head">
+        <h3>
+          ☁️ 跨裝置自動記帳同步（GitHub 私人 Gist）
+          <span class="pill" id="gistSyncPill">未連結</span>
+          <span class="tip-q has-tip" data-tip="搭配本機安裝的 100% 唯讀 Userscript（電腦 Tampermonkey / iPhone Safari Stay），自動記錄所有市場掛單與成交並以 CRDT 冪等合併至你的私人 Gist（mwi_flip_ledger.json）。Token 與 Gist ID 只存在你的瀏覽器 localStorage，絕不上傳公開 Repo！">?</span>
+        </h3>
+        <span class="muted mono" style="font-size:11px;" id="gistSyncMeta">填入私人 Gist ID 與 Gist 權限 Token 即可跨裝置自動對帳</span>
+      </div>
+      <div class="controls" style="margin-bottom:0; background:rgba(11,16,27,.65);">
+        <div class="field" style="flex:1 1 220px;">
+          <label class="has-tip" data-tip="你的 GitHub Secret Gist ID（也可直接貼整段 Gist 網址，系統會自動擷取 ID）。">私人 Gist ID（或整段網址） <span class="tip-q">?</span></label>
+          <input type="text" id="inpGistId" autocomplete="off" spellcheck="false" placeholder="例: a1b2c3d4e5f6... 或 https://gist.github.com/..." />
+        </div>
+        <div class="field" style="flex:1 1 220px;">
+          <label class="has-tip" data-tip="僅需 Gists 讀寫權限的 GitHub Token（Fine-grained PAT 或 Classic PAT 僅勾 gist）。嚴格只存本機 localStorage，不會寫入任何公開檔案或 console。">GitHub Token（僅存本機） <span class="tip-q">?</span></label>
+          <input type="password" id="inpGistToken" autocomplete="off" spellcheck="false" placeholder="github_pat_... 或 ghp_..." />
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <button class="btn primary" id="btnGistConnect">🔗 連結並同步</button>
+          <button class="btn" id="btnGistSyncNow">🔄 立即同步</button>
+          <button class="btn red" id="btnGistDisconnect">🔌 中斷連結</button>
+        </div>
+        <div class="check-row">
+          <label class="has-tip" data-tip="勾選後，FIFO 自動配對完成的真實搬磚紀錄會依賣單歸併並過濾 &lt;100K 零星單，以完整週期（買單建立→賣出成交）僅校準個人作息倍率 η_user；不寫入單品勝率以避免倖存者偏誤，且會自動排除與下方手動帳本重疊的紀錄。"><input type="checkbox" id="chkAutoCalib" checked /> 將自動結算搬磚納入個人週轉校準（僅校準 η_user、過濾 &lt;100K 零星單，自動去重手動紀錄）<span class="tip-q">?</span></label>
+        </div>
+      </div>
+    </div>
+
+    <div id="autoLedgerWrap">
+      <div class="status-bar" id="autoKpiBar"></div>
+
+      <div class="auto-sec-head">
+        <h3>
+          ⚡ 自動偵測進行中掛單 ＆ 未出清持倉
+          <span class="pill blue" id="autoOpenCnt">0</span>
+          <span class="tip-q has-tip" data-tip="即時呈現跨裝置抓到的掛單中列表，以及 FIFO 尚未賣出的買入庫存；未出清持倉會直接套用即時官方市價與「動態出場小幫手」給出不看沉沒成本的換格建議！">?</span>
+        </h3>
+        <span class="muted" style="font-size:12px;">若是買來自用的消耗品／材料，可按卡片上的「🙈 忽略自用」，狀態會同步回 Gist 且不被腳本覆蓋</span>
+      </div>
+      <div id="autoOpenGrid" class="card-grid"></div>
+
+      <div class="auto-sec-head" style="margin-top:20px;">
+        <h3>
+          💰 自動結算搬磚盈虧對帳（FIFO 配對）
+          <span class="pill green" id="autoMatchedCnt">0</span>
+          <span class="tip-q has-tip" data-tip="針對每一項「物品 + 強化等級」，嚴格依成交時間先買後賣（FIFO）配對，並套用 MWI 真實每件取整稅（一般 4%，牛鈴與十連牛鈴袋 18%）。純打寶賣出或尚未賣出的自用買單不會汙染這裡的損益！">?</span>
+        </h3>
+      </div>
+      <div class="table-wrap">
+        <table style="min-width:920px;">
+          <thead>
+            <tr>
+              <th>結算時間</th>
+              <th>物品（點名稱複製）</th>
+              <th>買價 → 賣價 × 件數</th>
+              <th>扣整數稅淨利 GP</th>
+              <th>實戰 ROI</th>
+              <th>持倉耗時</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="autoMatchedBody"></tbody>
+        </table>
+      </div>
+
+      <details class="unmatched-box" id="autoUnmatchedDetails">
+        <summary>
+          <span>🧾 未配對流水（純買自用 / 打寶自賣 ＆ 已忽略項目） <span class="pill amber" id="autoUnmatchedCnt">0</span></span>
+          <span class="muted" style="font-size:12px; font-weight:400;">點擊展開檢視或一鍵「忽略 / 還原」（同步至 Gist，不汙染搬磚盈虧）</span>
+        </summary>
+        <div class="table-wrap" style="border:none;">
+          <table style="min-width:860px;">
+            <thead>
+              <tr>
+                <th>分類</th>
+                <th>最新時間</th>
+                <th>物品</th>
+                <th>方向 ＆ 單價 × 成交量</th>
+                <th>狀態</th>
+                <th>同步標記</th>
+              </tr>
+            </thead>
+            <tbody id="autoUnmatchedBody"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <hr class="sec-divider" />
+
     <div class="banner">
       <div>
-        <strong>🔒 純本機私密帳本（<code>localStorage</code>）</strong>：你的探針單與實戰紀錄<strong>絕不進公開 Repo</strong>。支援記錄「被壓單次數」自動量測真實 <strong>τ</strong>（<code>(3h×2 + 觀察時數)/(2 + 被壓次數)</code>），以及個人作息倍率 <code>η_user</code>（第 1 筆起漸進校準，下限 0.05x）。
+        <strong>🔒 純本機手動帳本 & 探針測 τ（<code>localStorage</code>）</strong>：你的手動探針單與實戰紀錄<strong>絕不進公開 Repo</strong>。支援記錄「被壓單次數」自動量測真實 <strong>τ</strong>（<code>(3h×2 + 觀察時數)/(2 + 被壓次數)</code>），以及個人作息倍率 <code>η_user</code>（第 1 筆起漸進校準，下限 0.05x）。
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn" id="btnExportJournal">⬇️ 匯出備份 JSON</button>
@@ -389,7 +516,7 @@
 
     <div class="status-bar" id="journalStats"></div>
 
-    <h3 style="margin:14px 0 8px;">⚡ 進行中掛單 / 探針單 ＆ 動態出場小幫手</h3>
+    <h3 style="margin:14px 0 8px;">📌 手動追蹤掛單 / 探針單 ＆ 動態出場小幫手</h3>
     <div class="muted" style="font-size:12px; margin-bottom:8px;">
       小撇步：看到自己的單被同行壓過，就順手按一下卡片上的 <strong>⚡ 被壓單 +1</strong>，累積幾筆就能量出你常搬品項的真實 τ！出場指令已改為比較「現在出清 vs 續掛期望」，不落入沉沒成本保本陷阱。
     </div>
@@ -649,6 +776,20 @@
         </div>
       </div>
     </div>
+
+    <div class="gloss-sec">
+      <h3>☁️ 跨裝置自動記帳（GitHub 私人 Gist）＆ FIFO 自動對帳</h3>
+      <div class="gloss-grid">
+        <div class="gloss-item">
+          <div class="gt">100% 唯讀被動監聽 ＆ 跨裝置 CRDT 合併</div>
+          <div class="gd">在電腦（Tampermonkey）與 iPhone（Safari Stay）安裝本機 Userscript 後，腳本僅被動讀取遊戲 WebSocket 封包，絕不發送任何遊戲操作。以掛單 ID 為主鍵做單調最大值合併（CRDT），多裝置切換永不重複記帳。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">FIFO 先進先出自動配對 ＆ 自用隔離</div>
+          <div class="gd">同一物品（含強化等級）按成交時間「先買後賣」自動配對並扣每件取整稅（4%／牛鈴 18%）。沒有先買就直接賣出的打寶掉落物會自動歸入「未配對流水」，純買自用材料也可一鍵按「🙈 忽略自用」同步至 Gist，絕不汙染搬磚盈虧。</div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -665,6 +806,12 @@
   const LS_WATCH = 'mwi_flip_watchlist_v21';
   const LS_JOURNAL = 'mwi_flip_journal_v21';
   const LS_LANG = 'mwi_flip_item_lang_v1';
+  const LS_GIST_CFG = 'mwi_flip_gist_cfg_v1';
+  const LS_GIST_LEDGER = 'mwi_flip_gist_ledger_v1';
+  const GIST_SCHEMA = 'mwi_flip_ledger_v1';
+  const GIST_FILENAME = 'mwi_flip_ledger.json';
+  const SPECIAL_TAX_HRIDS = { '/items/cowbell': 0.18, '/items/bag_of_10_cowbells': 0.18 };
+  function getTaxRateForHrid(hrid) { return SPECIAL_TAX_HRIDS[hrid] ?? 0.04; }
   const LOCALE_ITEMS = (window.MWI_OFFICIAL_LOCALE && window.MWI_OFFICIAL_LOCALE.items) || {};
   let itemLang = localStorage.getItem(LS_LANG) || 'zh-TW';
   if (!['zh-TW', 'zh', 'en'].includes(itemLang)) itemLang = 'zh-TW';
@@ -817,18 +964,29 @@
     clearTimeout(showToast._t);
     showToast._t = setTimeout(() => el.classList.remove('show'), 2300);
   }
+  function escHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
   function escAttr(s) {
-    return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return escHtml(s);
+  }
+  function fallbackCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch {}
+    document.body.removeChild(ta);
   }
   function copyToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
+      navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
     } else {
-      const ta = document.createElement('textarea');
-      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch {}
-      document.body.removeChild(ta);
+      fallbackCopyText(text);
     }
   }
 
@@ -850,19 +1008,665 @@
   function saveWatchlist() { localStorage.setItem(LS_WATCH, JSON.stringify([...watchlist])); }
   function saveJournal() { localStorage.setItem(LS_JOURNAL, JSON.stringify(journal)); }
 
-  // --- Personal Calibration v2.2 (Opus P1: eta_user from trade #1 down to 0.05x + probe tau) ---
+  // =========================================================================
+  // Cloud Gist CRDT Engine & FIFO Auto-Settlement (matches userscript v1)
+  // =========================================================================
+  function sanitizeGistId(input) {
+    const s = String(input || '').trim();
+    if (!s) return '';
+    const urlMatch = s.match(/gist\.github\.com\/(?:[^/\s#?]+\/)?([a-fA-F0-9]{16,64})/);
+    if (urlMatch) return urlMatch[1].toLowerCase();
+    const clean = s.replace(/[^a-fA-F0-9]/g, '');
+    return (clean.length >= 16 && clean.length <= 64) ? clean.toLowerCase() : s.replace(/\s+/g, '');
+  }
+  function sanitizeToken(input) {
+    return String(input || '').trim().replace(/^(?:Bearer|token)\s+/i, '').trim();
+  }
+  function createEmptyLedger() {
+    return { schema: GIST_SCHEMA, updatedAt: 0, characters: {}, orders: {}, ignoredIds: {} };
+  }
+  function parseTsMs(val, fallbackMs) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      return val < 1e11 ? Math.round(val * 1000) : Math.round(val);
+    }
+    if (typeof val === 'string' && val.trim()) {
+      const t = val.trim();
+      if (/^\d+(?:\.\d+)?$/.test(t)) {
+        const num = Number(t);
+        if (Number.isFinite(num) && num > 0) return num < 1e11 ? Math.round(num * 1000) : Math.round(num);
+      }
+      const parsed = Date.parse(t);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return fallbackMs;
+  }
+  function toNonNegInt(v, fb = 0) { const n = Number(v); return (!Number.isFinite(n) || n < 0) ? fb : Math.floor(n); }
+  function toNonNegNum(v, fb = 0) { const n = Number(v); return (!Number.isFinite(n) || n < 0) ? fb : n; }
+
+  function normalizeFills(fillsList, filledQty, fallbackTs) {
+    const byQty = new Map();
+    if (Array.isArray(fillsList)) {
+      for (const f of fillsList) {
+        if (!f || typeof f !== 'object') continue;
+        const q = toNonNegInt(f.qty, 0);
+        const ts = parseTsMs(f.ts, 0);
+        if (q <= 0 || ts <= 0) continue;
+        const prev = byQty.get(q);
+        if (prev === undefined || ts < prev) byQty.set(q, ts);
+      }
+    }
+    const maxF = toNonNegInt(filledQty, 0);
+    if (maxF > 0) {
+      let maxSeen = 0;
+      for (const q of byQty.keys()) if (q > maxSeen) maxSeen = q;
+      if (maxSeen < maxF && fallbackTs > 0) {
+        const prev = byQty.get(maxF);
+        if (prev === undefined || fallbackTs < prev) byQty.set(maxF, fallbackTs);
+      }
+    }
+    if (!byQty.size) return [];
+    const sorted = Array.from(byQty.entries()).map(([qty, ts]) => ({ qty, ts })).sort((a, b) => a.qty - b.qty);
+    const keptRev = [];
+    let minTs = Infinity;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      if (sorted[i].ts < minTs) {
+        keptRev.push(sorted[i]);
+        minTs = sorted[i].ts;
+      }
+    }
+    keptRev.reverse();
+    return keptRev;
+  }
+
+  function isFilledStatus(s) {
+    const v = String(s || '').toLowerCase();
+    return v === 'filled' || v.endsWith('/filled');
+  }
+  function minPos(a, b) {
+    if (a > 0 && b > 0) return Math.min(a, b);
+    return a > 0 ? a : (b > 0 ? b : 0);
+  }
+  function statusRank(s) {
+    const v = String(s || '').toLowerCase();
+    if (isFilledStatus(v)) return 4;
+    if (v.includes('cancel') || v.includes('expir')) return 3;
+    if (v.includes('closed_absent')) return 2;
+    if (v.includes('active')) return 1;
+    return 0;
+  }
+  function resolveStatus(sA, sB, filledQty, orderQty, cancelled, terminal) {
+    if (orderQty > 0 && filledQty >= orderQty) return '/market_listing_status/filled';
+    if (cancelled) return '/market_listing_status/cancelled';
+    let best = statusRank(sB) > statusRank(sA) ? (sB || '') : (sA || '');
+    if (!best) best = terminal ? '/market_listing_status/closed_absent' : '/market_listing_status/active';
+    if (terminal && statusRank(best) < 2) best = '/market_listing_status/closed_absent';
+    return best;
+  }
+  function normalizeOrder(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = String(raw.id ?? raw.marketListingId ?? '').trim();
+    const itemHrid = String(raw.itemHrid || '').trim();
+    if (!id || !itemHrid) return null;
+    // Purely deterministic: default missing timestamps to 0 (never wall-clock)
+    const createdAt = parseTsMs(raw.createdAt, 0);
+    const firstSeenAt = parseTsMs(raw.firstSeenAt, createdAt);
+    const lastUpdatedAt = Math.max(firstSeenAt, parseTsMs(raw.lastUpdatedAt, firstSeenAt));
+    const orderQty = toNonNegInt(raw.orderQty, 0);
+    const rawFilled = toNonNegInt(raw.filledQty, 0);
+    const fills = normalizeFills(raw.fills, rawFilled, parseTsMs(raw.lastFilledAt, lastUpdatedAt));
+    const filledQty = fills.length ? Math.max(rawFilled, fills[fills.length - 1].qty) : rawFilled;
+    const firstFilledAt = fills.length ? fills[0].ts : (filledQty > 0 ? parseTsMs(raw.firstFilledAt, lastUpdatedAt) : 0);
+    const lastFilledAt = fills.length ? fills[fills.length - 1].ts : (filledQty > 0 ? parseTsMs(raw.lastFilledAt, lastUpdatedAt) : 0);
+    const cancelled = Boolean(raw.cancelled);
+    const terminal = Boolean(raw.terminal) || cancelled || (orderQty > 0 && filledQty >= orderQty) || statusRank(raw.status) >= 2;
+    const status = resolveStatus(raw.status, '', filledQty, orderQty, cancelled, terminal);
+    return {
+      id, charId: String(raw.charId || ''), itemHrid,
+      enh: Math.max(0, Math.min(20, toNonNegInt(raw.enh, 0))),
+      isSell: Boolean(raw.isSell), price: toNonNegNum(raw.price, 0),
+      orderQty: Math.max(orderQty, filledQty), filledQty,
+      unclaimedItems: toNonNegInt(raw.unclaimedItems, 0),
+      unclaimedCoins: toNonNegNum(raw.unclaimedCoins, 0),
+      status, terminal, cancelled, createdAt, firstSeenAt, lastUpdatedAt, firstFilledAt, lastFilledAt, fills
+    };
+  }
+  function mergeOrders(aRaw, bRaw) {
+    const a = normalizeOrder(aRaw);
+    const b = normalizeOrder(bRaw);
+    if (!a) return b;
+    if (!b) return a;
+    const newer = b.lastUpdatedAt > a.lastUpdatedAt ? b : a;
+    const filledBase = Math.max(a.filledQty, b.filledQty);
+    const orderQty = Math.max(a.orderQty, b.orderQty, filledBase);
+    const lastUpdatedAt = Math.max(a.lastUpdatedAt, b.lastUpdatedAt);
+    const fills = normalizeFills([...a.fills, ...b.fills], filledBase, lastUpdatedAt);
+    const filledQty = fills.length ? Math.max(filledBase, fills[fills.length - 1].qty) : filledBase;
+    const firstFilledAt = fills.length
+      ? fills[0].ts
+      : ((a.firstFilledAt > 0 && b.firstFilledAt > 0) ? Math.min(a.firstFilledAt, b.firstFilledAt) : (a.firstFilledAt || b.firstFilledAt || 0));
+    const lastFilledAt = fills.length ? fills[fills.length - 1].ts : Math.max(a.lastFilledAt || 0, b.lastFilledAt || 0);
+    const cancelled = a.cancelled || b.cancelled;
+    const terminal = a.terminal || b.terminal || cancelled || (orderQty > 0 && filledQty >= orderQty);
+    const status = resolveStatus(a.status, b.status, filledQty, orderQty, cancelled, terminal);
+    let price = newer.price;
+    if (price <= 0) price = Math.max(a.price, b.price);
+    else if (a.lastUpdatedAt === b.lastUpdatedAt) price = Math.max(a.price, b.price);
+    let unclaimedItems = newer.unclaimedItems;
+    let unclaimedCoins = newer.unclaimedCoins;
+    if (a.lastUpdatedAt === b.lastUpdatedAt) {
+      unclaimedItems = Math.min(a.unclaimedItems, b.unclaimedItems);
+      unclaimedCoins = Math.min(a.unclaimedCoins, b.unclaimedCoins);
+    }
+    return {
+      id: a.id, charId: a.charId || b.charId || '', itemHrid: a.itemHrid || b.itemHrid,
+      enh: Math.max(a.enh, b.enh), isSell: a.isSell, price, orderQty, filledQty,
+      unclaimedItems, unclaimedCoins, status, terminal, cancelled,
+      createdAt: minPos(a.createdAt, b.createdAt),
+      firstSeenAt: minPos(a.firstSeenAt, b.firstSeenAt),
+      lastUpdatedAt, firstFilledAt, lastFilledAt, fills
+    };
+  }
+  function normalizeIgnoredEntry(v) {
+    if (typeof v === 'boolean') return { ignored: v, updatedAt: 0 };
+    if (v && typeof v === 'object') return { ignored: Boolean(v.ignored), updatedAt: parseTsMs(v.updatedAt, 0) };
+    return null;
+  }
+  function mergeIgnoredEntry(aRaw, bRaw) {
+    const a = normalizeIgnoredEntry(aRaw);
+    const b = normalizeIgnoredEntry(bRaw);
+    if (!a) return b;
+    if (!b) return a;
+    if (b.updatedAt > a.updatedAt) return b;
+    if (a.updatedAt > b.updatedAt) return a;
+    return { ignored: a.ignored || b.ignored, updatedAt: a.updatedAt };
+  }
+  function normalizeLedger(raw) {
+    const out = createEmptyLedger();
+    if (!raw || typeof raw !== 'object') return out;
+    out.updatedAt = parseTsMs(raw.updatedAt, 0);
+    if (raw.characters && typeof raw.characters === 'object') {
+      for (const [cid, c] of Object.entries(raw.characters)) {
+        if (!c || typeof c !== 'object') continue;
+        const id = String(c.id ?? cid).trim();
+        if (id) out.characters[id] = { id, name: String(c.name || ''), lastSeenAt: parseTsMs(c.lastSeenAt, 0) };
+      }
+    }
+    if (raw.orders && typeof raw.orders === 'object') {
+      for (const [oid, o] of Object.entries(raw.orders)) {
+        const norm = normalizeOrder({ ...o, id: o && o.id ? o.id : oid });
+        if (norm) out.orders[norm.id] = norm;
+      }
+    }
+    if (raw.ignoredIds && typeof raw.ignoredIds === 'object') {
+      for (const [oid, v] of Object.entries(raw.ignoredIds)) {
+        const norm = normalizeIgnoredEntry(v);
+        if (norm) out.ignoredIds[String(oid)] = norm;
+      }
+    }
+    return out;
+  }
+  function mergeLedgers(aRaw, bRaw) {
+    const a = normalizeLedger(aRaw);
+    const b = normalizeLedger(bRaw);
+    const m = createEmptyLedger();
+    m.updatedAt = Math.max(a.updatedAt, b.updatedAt);
+    for (const cid of new Set([...Object.keys(a.characters), ...Object.keys(b.characters)])) {
+      const ca = a.characters[cid], cb = b.characters[cid];
+      if (!ca) m.characters[cid] = { ...cb };
+      else if (!cb) m.characters[cid] = { ...ca };
+      else {
+        const newer = cb.lastSeenAt > ca.lastSeenAt ? cb : ca;
+        m.characters[cid] = { id: cid, name: newer.name || ca.name || cb.name || '', lastSeenAt: Math.max(ca.lastSeenAt, cb.lastSeenAt) };
+      }
+    }
+    for (const oid of new Set([...Object.keys(a.orders), ...Object.keys(b.orders)])) {
+      m.orders[oid] = mergeOrders(a.orders[oid], b.orders[oid]);
+    }
+    for (const oid of new Set([...Object.keys(a.ignoredIds), ...Object.keys(b.ignoredIds)])) {
+      m.ignoredIds[oid] = mergeIgnoredEntry(a.ignoredIds[oid], b.ignoredIds[oid]);
+    }
+    return m;
+  }
+  function canonicalSemanticKey(ledgerRaw) {
+    const l = normalizeLedger(ledgerRaw);
+    const sortObj = (o) => { const r = {}; for (const k of Object.keys(o).sort()) r[k] = o[k]; return r; };
+    return JSON.stringify({ schema: l.schema, characters: sortObj(l.characters), orders: sortObj(l.orders), ignoredIds: sortObj(l.ignoredIds) });
+  }
+  function isOrderIgnored(ledgerObj, orderId) {
+    const e = ledgerObj && ledgerObj.ignoredIds ? ledgerObj.ignoredIds[String(orderId)] : null;
+    if (!e) return false;
+    return typeof e === 'boolean' ? e : Boolean(e.ignored);
+  }
+
+  let gistCfg = (() => {
+    try {
+      const c = JSON.parse(localStorage.getItem(LS_GIST_CFG) || '{}');
+      return { gistId: sanitizeGistId(c.gistId || ''), token: sanitizeToken(c.token || '') };
+    } catch { return { gistId: '', token: '' }; }
+  })();
+  let gistLedger = (() => {
+    try { return normalizeLedger(JSON.parse(localStorage.getItem(LS_GIST_LEDGER) || 'null')); }
+    catch { return createEmptyLedger(); }
+  })();
+  let gistSyncStatus = (gistCfg.gistId && gistCfg.token) ? 'idle' : 'disconnected';
+  let gistLastSyncMs = 0;
+  let gistLastError = '';
+  let gistSyncInFlight = false;
+  let gistResyncQueued = false;
+  let gistCfgEpoch = 0;
+  let gistToggleTimer = null;
+  let autoFifoCache = null;
+
+  function saveGistCfg() {
+    localStorage.setItem(LS_GIST_CFG, JSON.stringify({ gistId: gistCfg.gistId, token: gistCfg.token }));
+  }
+  function saveGistLedger() {
+    localStorage.setItem(LS_GIST_LEDGER, JSON.stringify(gistLedger));
+  }
+
+  function computeFifoSettlement(ledgerObj) {
+    const l = normalizeLedger(ledgerObj);
+    const allOrders = Object.values(l.orders);
+    const activeOrders = [];
+    const ignoredOrders = [];
+    const eventsByBucket = new Map();
+    const soldBuckets = new Set();
+
+    for (const o of allOrders) {
+      const key = `${o.itemHrid}#${o.enh}`;
+      const bucketKey = `${o.charId || '_'}|${key}`;
+      if (isOrderIgnored(l, o.id)) {
+        ignoredOrders.push({ ...o, key, bucketKey });
+        continue;
+      }
+      if (!o.terminal) activeOrders.push({ ...o, key, bucketKey });
+      if (o.isSell && (o.filledQty > 0 || !o.terminal)) soldBuckets.add(bucketKey);
+
+      if (o.filledQty > 0) {
+        const fills = normalizeFills(o.fills, o.filledQty, o.lastFilledAt || o.lastUpdatedAt || o.createdAt);
+        let prevQ = 0;
+        const chunks = [];
+        for (const f of fills) {
+          const dq = f.qty - prevQ;
+          if (dq > 0) chunks.push({ qty: dq, ts: f.ts });
+          prevQ = f.qty;
+        }
+        if (prevQ < o.filledQty) {
+          chunks.push({ qty: o.filledQty - prevQ, ts: o.lastFilledAt || o.lastUpdatedAt || o.createdAt });
+        }
+        if (!eventsByBucket.has(bucketKey)) eventsByBucket.set(bucketKey, []);
+        const arr = eventsByBucket.get(bucketKey);
+        for (const ch of chunks) {
+          arr.push({
+            orderId: o.id, charId: o.charId || '', itemHrid: o.itemHrid, enh: o.enh, key, bucketKey,
+            isSell: o.isSell, price: o.price, qty: ch.qty, ts: ch.ts,
+            createdAt: o.createdAt, order: o
+          });
+        }
+      }
+    }
+
+    const rawMatches = [];
+    const openLots = [];
+    const unmatchedSells = [];
+    const nowMs = Date.now();
+
+    for (const [bucketKey, evs] of eventsByBucket.entries()) {
+      evs.sort((a, b) =>
+        (a.ts - b.ts) ||
+        ((a.isSell ? 1 : 0) - (b.isSell ? 1 : 0)) ||
+        (a.createdAt - b.createdAt) ||
+        a.orderId.localeCompare(b.orderId)
+      );
+      const buyQ = [];
+      for (const ev of evs) {
+        if (!ev.isSell) {
+          buyQ.push({
+            orderId: ev.orderId, charId: ev.charId, itemHrid: ev.itemHrid, enh: ev.enh, key: ev.key, bucketKey,
+            buyPrice: ev.price, origQty: ev.qty, remainingQty: ev.qty,
+            buyTs: ev.ts, buyCreatedAt: ev.createdAt > 0 ? Math.min(ev.createdAt, ev.ts) : ev.ts,
+            createdAt: ev.createdAt, order: ev.order
+          });
+        } else {
+          let remSell = ev.qty;
+          const tax = getTaxRateForHrid(ev.itemHrid);
+          const netSellUnit = netSale(ev.price, tax);
+          while (remSell > 0 && buyQ.length > 0) {
+            const lot = buyQ[0];
+            const take = Math.min(remSell, lot.remainingQty);
+            const costGP = lot.buyPrice * take;
+            const netSellGP = netSellUnit * take;
+            const profitGP = (netSellUnit - lot.buyPrice) * take;
+            const holdHours = Math.max(0, (ev.ts - lot.buyTs) / 3600000);
+            const cycleHours = Math.max(holdHours, (ev.ts - (lot.buyCreatedAt || lot.buyTs)) / 3600000);
+            rawMatches.push({
+              buyOrderId: lot.orderId, sellOrderId: ev.orderId, charId: ev.charId,
+              itemHrid: ev.itemHrid, enh: ev.enh, key: ev.key, bucketKey,
+              qty: take, buyPrice: lot.buyPrice, sellPrice: ev.price,
+              tax, netSellUnit, costGP, netSellGP, profitGP,
+              roi: lot.buyPrice > 0 ? (netSellUnit - lot.buyPrice) / lot.buyPrice : 0,
+              buyCreatedAt: lot.buyCreatedAt, buyTs: lot.buyTs, sellTs: ev.ts, holdHours, cycleHours
+            });
+            lot.remainingQty -= take;
+            remSell -= take;
+            if (lot.remainingQty <= 0) buyQ.shift();
+          }
+          if (remSell > 0) {
+            unmatchedSells.push({
+              orderId: ev.orderId, charId: ev.charId, itemHrid: ev.itemHrid, enh: ev.enh, key: ev.key, bucketKey,
+              price: ev.price, qty: remSell, ts: ev.ts, tax,
+              netProceedsGP: netSale(ev.price, tax) * remSell, order: ev.order
+            });
+          }
+        }
+      }
+      for (const lot of buyQ) {
+        if (lot.remainingQty > 0) {
+          openLots.push({
+            ...lot,
+            hasSellActivity: soldBuckets.has(bucketKey),
+            likelySelfUse: !soldBuckets.has(bucketKey) && (nowMs - lot.buyTs) > 72 * 3600 * 1000
+          });
+        }
+      }
+    }
+
+    // Coalesce partial-fill slices sharing the exact same (buyOrderId, sellOrderId)
+    const coalescedMap = new Map();
+    for (const m of rawMatches) {
+      const ck = `${m.buyOrderId}__${m.sellOrderId}`;
+      const ex = coalescedMap.get(ck);
+      if (!ex) {
+        coalescedMap.set(ck, { ...m, _holdNum: m.holdHours * m.qty, _cycleNum: m.cycleHours * m.qty });
+      } else {
+        ex.qty += m.qty;
+        ex.costGP += m.costGP;
+        ex.netSellGP += m.netSellGP;
+        ex.profitGP += m.profitGP;
+        ex.buyCreatedAt = minPos(ex.buyCreatedAt, m.buyCreatedAt);
+        ex.buyTs = Math.min(ex.buyTs, m.buyTs);
+        ex.sellTs = Math.max(ex.sellTs, m.sellTs);
+        ex._holdNum += m.holdHours * m.qty;
+        ex._cycleNum += m.cycleHours * m.qty;
+        ex.holdHours = ex._holdNum / Math.max(1, ex.qty);
+        ex.cycleHours = ex._cycleNum / Math.max(1, ex.qty);
+        ex.roi = ex.costGP > 0 ? ex.profitGP / ex.costGP : 0;
+      }
+    }
+    const matchedFlips = Array.from(coalescedMap.values()).map(({ _holdNum, _cycleNum, ...rest }) => rest)
+      .sort((a, b) => (b.sellTs - a.sellTs) || b.sellOrderId.localeCompare(a.sellOrderId));
+
+    // Coalesce open lots per buyOrderId for clean holding cards
+    const openLotMap = new Map();
+    for (const lot of openLots) {
+      const ex = openLotMap.get(lot.orderId);
+      if (!ex) openLotMap.set(lot.orderId, { ...lot });
+      else {
+        ex.remainingQty += lot.remainingQty;
+        ex.origQty += lot.origQty;
+        ex.buyTs = Math.min(ex.buyTs, lot.buyTs);
+        ex.likelySelfUse = ex.likelySelfUse && lot.likelySelfUse;
+      }
+    }
+    const mergedOpenLots = Array.from(openLotMap.values()).sort((a, b) => b.buyTs - a.buyTs);
+
+    // Coalesce unmatched sells per sellOrderId
+    const uSellMap = new Map();
+    for (const us of unmatchedSells) {
+      const ex = uSellMap.get(us.orderId);
+      if (!ex) uSellMap.set(us.orderId, { ...us });
+      else {
+        ex.qty += us.qty;
+        ex.netProceedsGP += us.netProceedsGP;
+        ex.ts = Math.max(ex.ts, us.ts);
+      }
+    }
+    const mergedUnmatchedSells = Array.from(uSellMap.values()).sort((a, b) => b.ts - a.ts);
+
+    activeOrders.sort((a, b) => b.lastUpdatedAt - a.lastUpdatedAt);
+    ignoredOrders.sort((a, b) => b.lastUpdatedAt - a.lastUpdatedAt);
+
+    const totalProfitGP = matchedFlips.reduce((s, f) => s + f.profitGP, 0);
+    const totalCostGP = matchedFlips.reduce((s, f) => s + f.costGP, 0);
+    const winCount = matchedFlips.filter(f => f.profitGP > 0).length;
+    const avgHoldHours = matchedFlips.length
+      ? matchedFlips.reduce((s, f) => s + f.holdHours, 0) / matchedFlips.length
+      : null;
+
+    return {
+      activeOrders,
+      openLots: mergedOpenLots,
+      matchedFlips,
+      unmatchedSells: mergedUnmatchedSells,
+      ignoredOrders,
+      summary: {
+        totalProfitGP,
+        totalCostGP,
+        weightedRoi: totalCostGP > 0 ? totalProfitGP / totalCostGP : null,
+        winCount,
+        matchedCount: matchedFlips.length,
+        winRate: matchedFlips.length ? winCount / matchedFlips.length : null,
+        avgHoldHours,
+        trackedOrderCount: allOrders.length,
+        ignoredCount: ignoredOrders.length
+      }
+    };
+  }
+
+  async function syncGistLedger(reason = 'manual', allowPatch = true) {
+    if (!gistCfg.gistId || !gistCfg.token) {
+      gistSyncStatus = 'disconnected';
+      gistLastError = '';
+      renderAutoLedger();
+      return false;
+    }
+    if (gistSyncInFlight) {
+      gistResyncQueued = true;
+      return false;
+    }
+    const myEpoch = gistCfgEpoch;
+    const activeGistId = gistCfg.gistId;
+    const activeToken = gistCfg.token;
+
+    gistSyncInFlight = true;
+    gistResyncQueued = false;
+    gistSyncStatus = 'syncing';
+    gistLastError = '';
+    renderAutoLedger();
+
+    const apiUrl = `https://api.github.com/gists/${encodeURIComponent(activeGistId)}`;
+    const headers = {
+      'Authorization': `Bearer ${activeToken}`,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+
+    try {
+      const resp = await fetch(`${apiUrl}?t=${Date.now()}`, { method: 'GET', headers, cache: 'no-store' });
+      if (myEpoch !== gistCfgEpoch || !gistCfg.gistId || !gistCfg.token) return false;
+      if (resp.status === 401 || resp.status === 403) throw new Error('Token 無效或缺少 Gists 讀寫權限 (HTTP ' + resp.status + ')');
+      if (resp.status === 404) throw new Error('找不到此 Gist ID (HTTP 404)');
+      if (!resp.ok) throw new Error('讀取 Gist 失敗 (HTTP ' + resp.status + ')');
+
+      const gistObj = await resp.json();
+      if (myEpoch !== gistCfgEpoch || !gistCfg.gistId || !gistCfg.token) return false;
+      const fileEntry = gistObj && gistObj.files ? gistObj.files[GIST_FILENAME] : null;
+      let remoteLedger = createEmptyLedger();
+      let remoteHadFile = false;
+
+      if (fileEntry) {
+        let contentStr = typeof fileEntry.content === 'string' ? fileEntry.content : '';
+        if (fileEntry.truncated) {
+          if (!fileEntry.raw_url) {
+            throw new Error('Gist 檔案已截斷且缺少 raw_url，已中止同步以保護資料');
+          }
+          const rRaw = await fetch(fileEntry.raw_url, { cache: 'no-store' });
+          if (myEpoch !== gistCfgEpoch || !gistCfg.gistId || !gistCfg.token) return false;
+          if (!rRaw.ok) {
+            throw new Error('讀取截斷 Gist raw_url 失敗 (HTTP ' + rRaw.status + ')，已中止同步以保護資料');
+          }
+          contentStr = await rRaw.text();
+          if (myEpoch !== gistCfgEpoch || !gistCfg.gistId || !gistCfg.token) return false;
+          if (!contentStr.trim()) {
+            throw new Error('截斷 Gist raw_url 回傳空內容，已中止同步以保護資料');
+          }
+        }
+        if (contentStr.trim()) {
+          let parsed;
+          try {
+            parsed = JSON.parse(contentStr);
+          } catch {
+            throw new Error('遠端 Gist JSON 格式損毀，已中止同步以免覆蓋資料');
+          }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('遠端 Gist 格式無法辨識，已中止同步以免覆蓋資料');
+          }
+          if (Object.keys(parsed).length === 0) {
+            remoteHadFile = false;
+          } else if (parsed.schema === GIST_SCHEMA) {
+            remoteLedger = normalizeLedger(parsed);
+            remoteHadFile = true;
+          } else {
+            throw new Error('遠端 Gist schema 版本不支援，已中止同步以免覆蓋較新資料');
+          }
+        }
+      }
+
+      const merged = mergeLedgers(remoteLedger, gistLedger);
+      const differsFromRemote = canonicalSemanticKey(remoteLedger) !== canonicalSemanticKey(merged);
+      const hasLocalContent = Object.keys(gistLedger.orders).length > 0 || Object.keys(gistLedger.ignoredIds).length > 0;
+      const shouldPatch = allowPatch && (
+        (reason === 'connect' && !remoteHadFile) ||
+        (remoteHadFile && differsFromRemote) ||
+        (!remoteHadFile && hasLocalContent)
+      );
+
+      if (shouldPatch) {
+        merged.updatedAt = Math.max(Date.now(), (remoteLedger.updatedAt || 0) + 1);
+        const pResp = await fetch(apiUrl, {
+          method: 'PATCH',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ files: { [GIST_FILENAME]: { content: JSON.stringify(merged) } } })
+        });
+        if (myEpoch !== gistCfgEpoch || !gistCfg.gistId || !gistCfg.token) return false;
+        if (pResp.status === 401 || pResp.status === 403) throw new Error('Token 缺少 Gists 寫入權限 (HTTP ' + pResp.status + ')');
+        if (!pResp.ok) throw new Error('更新 Gist 失敗 (HTTP ' + pResp.status + ')');
+      }
+
+      if (myEpoch !== gistCfgEpoch || !gistCfg.gistId || !gistCfg.token) return false;
+      gistLedger = mergeLedgers(merged, gistLedger);
+      saveGistLedger();
+      gistSyncStatus = 'synced';
+      gistLastSyncMs = Date.now();
+      gistLastError = '';
+      recomputeAllClient();
+      if (reason === 'connect' || reason === 'manual') {
+        showToast(`✅ 已與私人 Gist 同步（追蹤 ${Object.keys(gistLedger.orders).length} 筆掛單）`);
+      }
+      return true;
+    } catch (err) {
+      if (myEpoch !== gistCfgEpoch) return false;
+      gistSyncStatus = 'error';
+      gistLastError = err && err.message ? err.message : '同步失敗';
+      renderAutoLedger();
+      if (reason === 'connect' || reason === 'manual') {
+        showToast(`⚠️ Gist 同步失敗：${gistLastError}`);
+      }
+      return false;
+    } finally {
+      gistSyncInFlight = false;
+      if (gistResyncQueued && gistCfg.gistId && gistCfg.token) {
+        gistResyncQueued = false;
+        setTimeout(() => syncGistLedger(myEpoch === gistCfgEpoch ? 'queued' : 'epoch_handoff', true), 250);
+      }
+    }
+  }
+
+  function setGistOrderIgnored(orderId, ignored) {
+    const id = String(orderId || '');
+    if (!id) return;
+    gistLedger.ignoredIds[id] = { ignored: Boolean(ignored), updatedAt: Date.now() };
+    gistLedger.updatedAt = Date.now();
+    saveGistLedger();
+    recomputeAllClient();
+    showToast(ignored ? '已標記忽略自用（同步至 Gist 中...）' : '已還原為搬磚計入（同步至 Gist 中...）');
+    if (gistCfg.gistId && gistCfg.token) {
+      clearTimeout(gistToggleTimer);
+      gistToggleTimer = setTimeout(() => syncGistLedger('toggle_ignore', true), 500);
+    }
+  }
+
+  // --- Personal Calibration v2.2 (Opus P1: eta_user from trade #1 down to 0.05x + probe tau + unbiased auto-FIFO eta_user) ---
   function computePersonalCalibration() {
     const nowSec = Date.now() / 1000;
     const closed = journal.filter(j => j.status !== 'open');
     const filledClosed = closed.filter(j => j.status === 'win' || j.status === 'loss');
 
     let actualTurnsSum = 0, predTurnsSum = 0;
+    let filledCount = filledClosed.length;
     for (const tr of filledClosed) {
       const hrs = Math.max(0.5, ((tr.closed_at || nowSec) - tr.created_at) / 3600);
       actualTurnsSum += Math.min(4.0, 24 / hrs);
       predTurnsSum += Math.max(0.1, tr.pred_turns || 0.8);
     }
-    const etaActive = filledClosed.length >= 1;
+
+    // Item-specific pseudo-observations (7-day half-life, manual journal only to avoid auto-FIFO survivorship bias)
+    const perItem = new Map();
+    for (const tr of closed) {
+      const ageH = Math.max(0, (nowSec - (tr.closed_at || tr.created_at)) / 3600);
+      if (ageH > 30 * 24) continue;
+      const w = 2.0 * Math.pow(0.5, ageH / 168);
+      let acc = perItem.get(tr.key);
+      if (!acc) { acc = { wTotal: 0, wBuy: 0, wRt: 0 }; perItem.set(tr.key, acc); }
+      acc.wTotal += w;
+      if (tr.status === 'win' || tr.status === 'loss') {
+        acc.wBuy += w;
+        if (tr.realized_roi > 0) acc.wRt += w;
+      }
+    }
+
+    // Optionally feed deduplicated FIFO auto-matched flips into etaUser ONLY (aggregated per sellOrderId, full cycle, >= 100K GP)
+    autoFifoCache = computeFifoSettlement(gistLedger);
+    const chkAutoCalibEl = document.getElementById('chkAutoCalib');
+    const useAutoCalib = !chkAutoCalibEl || chkAutoCalibEl.checked;
+    let autoCalibCount = 0;
+    if (useAutoCalib && autoFifoCache.matchedFlips.length > 0) {
+      const rawMap = new Map(rawItems.map(r => [r.key, r]));
+      const bySellOrder = new Map();
+      for (const fl of autoFifoCache.matchedFlips) {
+        let agg = bySellOrder.get(fl.sellOrderId);
+        if (!agg) {
+          agg = { key: fl.key, sellTs: fl.sellTs, costGP: 0, qty: 0, cycleNum: 0 };
+          bySellOrder.set(fl.sellOrderId, agg);
+        }
+        agg.sellTs = Math.max(agg.sellTs, fl.sellTs);
+        agg.costGP += fl.costGP;
+        agg.qty += fl.qty;
+        agg.cycleNum += (fl.cycleHours || fl.holdHours || 0) * fl.qty;
+      }
+
+      for (const agg of bySellOrder.values()) {
+        if (agg.costGP < 100000 || agg.qty <= 0) continue; // Filter dust trades (<100K GP)
+        const sellSec = agg.sellTs / 1000;
+        const avgBuyPrice = agg.costGP / agg.qty;
+        const dupManual = filledClosed.some(tr =>
+          tr.key === agg.key &&
+          Math.abs((tr.closed_at || tr.created_at) - sellSec) <= 21600 &&
+          Math.abs((tr.buy_price || 0) - avgBuyPrice) <= Math.max(1, avgBuyPrice * 0.02)
+        );
+        if (dupManual) continue;
+
+        const fullCycleH = Math.max(0.5, agg.cycleNum / agg.qty);
+        const rawIt = rawMap.get(agg.key);
+        const refTurns = (rawIt && rawIt.modes && rawIt.modes.front && rawIt.modes.front.turns_per_day) ? rawIt.modes.front.turns_per_day : 0.8;
+        actualTurnsSum += Math.min(4.0, 24 / fullCycleH);
+        predTurnsSum += Math.max(0.1, refTurns);
+        filledCount += 1;
+        autoCalibCount += 1;
+      }
+    }
+
+    const etaActive = filledCount >= 1;
     const etaUser = etaActive ? clamp((3 + actualTurnsSum) / (6 + predTurnsSum), 0.05, 1.30) : 1.0;
 
     // Probe tau calibration: tau = (3h * 2 + totalObsH) / (2 + totalUndercuts)
@@ -877,21 +1681,7 @@
     }
     const tauMeasured = totalObsH > 0 ? clamp((3.0 * 2 + totalObsH) / (2 + totalUndercuts), 0.25, 12.0) : 3.0;
 
-    // Item-specific pseudo-observations (7-day half-life)
-    const perItem = new Map();
-    for (const tr of closed) {
-      const ageH = Math.max(0, (nowSec - (tr.closed_at || tr.created_at)) / 3600);
-      if (ageH > 30 * 24) continue;
-      const w = 2.0 * Math.pow(0.5, ageH / 168);
-      let acc = perItem.get(tr.key);
-      if (!acc) { acc = { wTotal: 0, wBuy: 0, wRt: 0 }; perItem.set(tr.key, acc); }
-      acc.wTotal += w;
-      if (tr.status === 'win' || tr.status === 'loss') {
-        acc.wBuy += w;
-        if (tr.realized_roi > 0) acc.wRt += w;
-      }
-    }
-    return { etaUser, etaActive, tauMeasured, totalUndercuts, totalObsH, perItem, closedCount: closed.length };
+    return { etaUser, etaActive, tauMeasured, totalUndercuts, totalObsH, perItem, closedCount: closed.length + autoCalibCount, autoCalibCount };
   }
 
   // Lookup price-conditional flow from exported compact cumulative curve
@@ -1467,26 +2257,27 @@
   function getExitPlaybook(tr, liveItem) {
     const tax = tr.tax || 0.04;
     const enh = tr.enh || 0;
-    const aBE = alignTickCeil(tr.buy_price / (1 - tax), enh);
+    const buyP = Math.max(1, Number(tr.buy_price) || 1);
+    const aBE = alignTickCeil(buyP / (1 - tax), enh);
     if (tr.stage === 'bidding') {
-      const bNow = liveItem ? liveItem.b_live : tr.buy_price;
-      const undercut = bNow > tr.buy_price;
+      const bNow = liveItem ? liveItem.b_live : buyP;
+      const undercut = bNow > buyP;
       return {
         cls: undercut ? 'hold' : 'go',
         text: undercut
-          ? `⏳ 買單被壓價（目前 Bid ${fmtExact(bNow)} > 你的 ${fmtExact(tr.buy_price)}）：可按下方「⚡ 被壓單 +1」累積真實 τ，再決定改價或 12h 買不到撤單。`
-          : `⏳ 買單排隊中（買價 ${fmtExact(tr.buy_price)}，保本賣價 ${fmtExact(aBE)}）：一旦收到貨請按「已買到」並立刻掛限價賣單 ${fmtExact(tr.target_sell)}！`
+          ? `⏳ 買單被壓價（目前 Bid ${fmtExact(bNow)} > 你的 ${fmtExact(buyP)}）：可按下方「⚡ 被壓單 +1」累積真實 τ，再決定改價或 12h 買不到撤單。`
+          : `⏳ 買單排隊中（買價 ${fmtExact(buyP)}，保本賣價 ${fmtExact(aBE)}）：一旦收到貨請按「已買到」並立刻掛限價賣單 ${fmtExact(tr.target_sell)}！`
       };
     }
 
     const heldHours = Math.max(0, (Date.now() / 1000 - (tr.bought_at || tr.created_at)) / 3600);
     const aNow = (liveItem && liveItem.a_live > 0) ? liveItem.a_live : tr.target_sell;
-    const bNow = (liveItem && liveItem.b_live > 0) ? liveItem.b_live : tr.buy_price;
+    const bNow = (liveItem && liveItem.b_live > 0) ? liveItem.b_live : buyP;
     const aDown1 = stepDown1(aNow, enh);
     const netDown1 = netSale(aDown1, tax);
     const netInstantBid = netSale(bNow, tax);
-    const rDown1 = (netDown1 - tr.buy_price) / tr.buy_price;
-    const rInstant = (netInstantBid - tr.buy_price) / tr.buy_price;
+    const rDown1 = (netDown1 - buyP) / buyP;
+    const rInstant = (netInstantBid - buyP) / buyP;
     const isCrash = liveItem && (liveItem.flags.includes('DOWNTREND_CRASH') || liveItem.g_live <= -0.08);
     const waitGainPct = netInstantBid > 0 ? (netDown1 - netInstantBid) / netInstantBid : 0;
 
@@ -1517,10 +2308,252 @@
     };
   }
 
+  function renderAutoLedger() {
+    const fifo = autoFifoCache || computeFifoSettlement(gistLedger);
+    const pill = document.getElementById('gistSyncPill');
+    const meta = document.getElementById('gistSyncMeta');
+    const chars = Object.values(gistLedger.characters || {}).map(c => c.name).filter(Boolean);
+    const charTxt = chars.length ? ` ｜ 角色：${chars.join(', ')}` : '';
+    const syncTimeTxt = gistLastSyncMs ? `上次同步 ${fmtTime(Math.floor(gistLastSyncMs / 1000))}` : '尚未同步';
+
+    if (gistSyncStatus === 'synced') {
+      pill.textContent = '✅ 已同步';
+      pill.className = 'pill green';
+      meta.textContent = `${syncTimeTxt} ｜ 共追蹤 ${fifo.summary.trackedOrderCount} 筆掛單${charTxt}`;
+    } else if (gistSyncStatus === 'syncing') {
+      pill.textContent = '🔄 同步中...';
+      pill.className = 'pill blue';
+      meta.textContent = '正在從 GitHub 私人 Gist 讀取並進行 CRDT 合併...';
+    } else if (gistSyncStatus === 'error') {
+      pill.textContent = '⚠️ 同步錯誤';
+      pill.className = 'pill red';
+      meta.textContent = gistLastError || '請檢查 Gist ID 與 Token 權限';
+    } else if (gistCfg.gistId && gistCfg.token) {
+      pill.textContent = '⏳ 已設定待同步';
+      pill.className = 'pill amber';
+      meta.textContent = `${syncTimeTxt} ｜ 本地快取 ${fifo.summary.trackedOrderCount} 筆掛單`;
+    } else {
+      pill.textContent = '⚙️ 未連結';
+      pill.className = 'pill';
+      meta.textContent = '填入私人 Gist ID 與 Gist 權限 Token 即可跨裝置自動記帳（僅存本機 localStorage）';
+    }
+
+    const s = fifo.summary;
+    document.getElementById('autoKpiBar').innerHTML = `
+      <div class="stat-card">
+        <div class="k">自動結算累計淨利 (整數扣稅)</div>
+        <div class="v ${s.totalProfitGP >= 0 ? 'pos' : 'neg'}">${s.matchedCount ? fmtGP(s.totalProfitGP) : '--'}</div>
+        <div class="s">加權實戰 ROI：${s.weightedRoi !== null ? fmtPct(s.weightedRoi, true) : '--'} ｜ 買入總額 ${fmtGP(s.totalCostGP)}</div>
+      </div>
+      <div class="stat-card">
+        <div class="k">FIFO 搬磚勝率 / 配對趟數</div>
+        <div class="v">${s.winRate !== null ? fmtPct(s.winRate) : '--'} <span class="muted" style="font-size:12px;">(${s.winCount}/${s.matchedCount})</span></div>
+        <div class="s">未出清持倉 ${fifo.openLots.length} 批 ｜ 進行中掛單 ${fifo.activeOrders.length} 筆</div>
+      </div>
+      <div class="stat-card">
+        <div class="k">平均持倉耗時</div>
+        <div class="v">${s.avgHoldHours !== null ? s.avgHoldHours.toFixed(1) + ' 小時' : '--'}</div>
+        <div class="s">精確依每筆成交時間計算買→賣週轉速度</div>
+      </div>
+      <div class="stat-card">
+        <div class="k">追蹤掛單 / 已忽略自用</div>
+        <div class="v">${s.trackedOrderCount} <span class="muted">/</span> <span class="warn-c">${s.ignoredCount}</span></div>
+        <div class="s">未配對自賣流水 ${fifo.unmatchedSells.length} 筆（不汙染損益）</div>
+      </div>
+    `;
+
+    // View 1: Active Orders + Open FIFO Holdings with Exit Playbook
+    const openGrid = document.getElementById('autoOpenGrid');
+    const liveMap = new Map(computedItems.map(x => [x.key, x]));
+    const activeSellByBucket = new Map();
+    for (const ao of fifo.activeOrders) {
+      if (ao.isSell) {
+        const bKey = ao.bucketKey || `${ao.charId || '_'}|${ao.key}`;
+        const arr = activeSellByBucket.get(bKey) || [];
+        arr.push(ao);
+        activeSellByBucket.set(bKey, arr);
+      }
+    }
+
+    const cards = [];
+    // Open FIFO bought holdings paired with dynamic Exit Playbook
+    for (const lot of fifo.openLots) {
+      const liveIt = liveMap.get(lot.key);
+      const dispName = locItemName(lot.itemHrid, lot.itemHrid.replace(/^\/items\//, ''));
+      const copyNm = cleanCopyName(dispName);
+      const tax = getTaxRateForHrid(lot.itemHrid);
+      const aBE = alignTickCeil(lot.buyPrice / (1 - tax), lot.enh);
+      const bKey = lot.bucketKey || `${lot.charId || '_'}|${lot.key}`;
+      const activeSells = activeSellByBucket.get(bKey) || [];
+      const primarySell = activeSells[0] || null;
+      const targetSell = primarySell ? primarySell.price : (liveIt && liveIt.c_best ? liveIt.c_best.a_eff : (liveIt && liveIt.a_live > 0 ? stepDown1(liveIt.a_live, lot.enh) : aBE));
+      const pb = getExitPlaybook({
+        key: lot.key, enh: lot.enh, tax, stage: 'holding',
+        buy_price: lot.buyPrice, target_sell: targetSell,
+        created_at: lot.buyTs / 1000, bought_at: lot.buyTs / 1000
+      }, liveIt);
+      const sellStatusHtml = primarySell
+        ? `<div class="muted mono" style="font-size:11px;">🏷️ 已掛賣單：${fmtExact(primarySell.price)} × ${Math.max(0, primarySell.orderQty - primarySell.filledQty)} 件${liveIt && liveIt.a_live > 0 && liveIt.a_live < primarySell.price ? ' <span class="warn-c">（⚠️ 已被壓價，現 Ask ' + fmtExact(liveIt.a_live) + '）</span>' : ' <span class="pos">（✅ 掛在第一檔）</span>'}</div>`
+        : `<div class="muted mono" style="font-size:11px;">💡 尚未偵測到對應賣單，保本參考賣價 ${fmtExact(aBE)}</div>`;
+      const estNetNow = (liveIt && liveIt.a_live > 0) ? (netSale(stepDown1(liveIt.a_live, lot.enh), tax) - lot.buyPrice) * lot.remainingQty : null;
+
+      cards.push(`<div class="pos-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <strong><span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span> ${lot.enh > 0 ? `<span class="enh-tag">+${lot.enh}</span>` : ''}</strong>
+            <span class="pill green" style="margin-left:6px;">未出清持倉</span>
+            ${tax > 0.05 ? `<span class="flag-tag flag-red">18%稅</span>` : ''}
+            ${lot.likelySelfUse ? `<span class="flag-tag flag-amber has-tip" data-tip="此物品買入超過 72 小時且無任何賣單紀錄，若為自用材料可點右側忽略自用。">可能為自用？</span>` : ''}
+          </div>
+          <span class="muted mono" style="font-size:11px;">買入 ${fmtTime(Math.floor(lot.buyTs / 1000))} · #${escHtml(lot.orderId)}</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv"><div class="k">買入均價 / 保本賣價</div><div class="v">${fmtGP(lot.buyPrice)} / ${fmtGP(aBE)}</div></div>
+          <div class="kv"><div class="k">未賣件數 / 成本</div><div class="v">${lot.remainingQty} 件 (${fmtGP(lot.buyPrice * lot.remainingQty)})</div></div>
+          <div class="kv"><div class="k">最新 Bid / Ask${estNetNow !== null ? ' · 預估損益' : ''}</div><div class="v">${liveIt ? `${fmtGP(liveIt.b_live)} / ${fmtGP(liveIt.a_live)}` : '--'}${estNetNow !== null ? ` <span class="${estNetNow >= 0 ? 'pos' : 'neg'}">(${fmtGP(estNetNow)})</span>` : ''}</div></div>
+        </div>
+        ${sellStatusHtml}
+        <div class="playbook-box ${pb.cls}">${escHtml(pb.text)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+          ${liveIt ? `<button class="btn sm" data-open-key="${escAttr(lot.key)}">📈 看行情走勢</button>` : ''}
+          <button class="btn sm amber" data-gist-ignore="${escAttr(lot.orderId)}">🙈 忽略自用</button>
+        </div>
+      </div>`);
+    }
+
+    // Active market listings (buy & sell)
+    for (const ao of fifo.activeOrders) {
+      const liveIt = liveMap.get(ao.key);
+      const dispName = locItemName(ao.itemHrid, ao.itemHrid.replace(/^\/items\//, ''));
+      const copyNm = cleanCopyName(dispName);
+      const pctFill = ao.orderQty > 0 ? Math.min(100, (ao.filledQty / ao.orderQty) * 100) : 0;
+      const isUndercut = liveIt && (ao.isSell
+        ? (liveIt.a_live > 0 && liveIt.a_live < ao.price)
+        : (liveIt.b_live > 0 && liveIt.b_live > ao.price));
+      const posBadge = liveIt
+        ? (isUndercut
+            ? `<span class="pill amber">⚠️ 已被壓價（現 ${fmtGP(ao.isSell ? liveIt.a_live : liveIt.b_live)}）</span>`
+            : `<span class="pill green">✅ 排第一檔</span>`)
+        : '';
+
+      cards.push(`<div class="pos-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <strong><span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span> ${ao.enh > 0 ? `<span class="enh-tag">+${ao.enh}</span>` : ''}</strong>
+            <span class="pill ${ao.isSell ? 'purple' : 'blue'}" style="margin-left:6px;">${ao.isSell ? '掛賣中 (Ask)' : '掛買中 (Bid)'}</span>
+            ${posBadge}
+          </div>
+          <span class="muted mono" style="font-size:11px;">掛單 ${fmtTime(Math.floor(ao.createdAt / 1000))} · #${escHtml(ao.id)}</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv"><div class="k">我的掛價</div><div class="v">${fmtExact(ao.price)}</div></div>
+          <div class="kv"><div class="k">成交進度</div><div class="v">${ao.filledQty} / ${ao.orderQty} 件 (${pctFill.toFixed(0)}%)</div><div class="progress-mini"><div style="width:${pctFill.toFixed(1)}%"></div></div></div>
+          <div class="kv"><div class="k">最新市場 Bid / Ask</div><div class="v">${liveIt ? `${fmtGP(liveIt.b_live)} / ${fmtGP(liveIt.a_live)}` : '--'}</div></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+          ${liveIt ? `<button class="btn sm" data-open-key="${escAttr(ao.key)}">📈 看行情走勢</button>` : ''}
+          <button class="btn sm amber" data-gist-ignore="${escAttr(ao.id)}">🙈 忽略自用</button>
+        </div>
+      </div>`);
+    }
+
+    document.getElementById('autoOpenCnt').textContent = cards.length;
+    if (!cards.length) {
+      openGrid.innerHTML = `<div class="pos-card muted">${(gistCfg.gistId && gistCfg.token)
+        ? '目前 Gist 內尚無進行中掛單或未出清持倉。在電腦或 iPhone 打開 Milky Way Idle 並進入遊戲後，Userscript 會在數秒內自動同步！'
+        : '尚未連結 GitHub 私人 Gist。請在上方貼上你的 Gist ID 與 Token 並點「🔗 連結並同步」，即可全自動追蹤 PC 與 iPhone 上的所有掛單與持倉。'}</div>`;
+    } else {
+      openGrid.innerHTML = cards.join('');
+    }
+
+    // View 2: FIFO Matched Flips Table
+    document.getElementById('autoMatchedCnt').textContent = fifo.matchedFlips.length;
+    const mBody = document.getElementById('autoMatchedBody');
+    if (!fifo.matchedFlips.length) {
+      mBody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:22px;color:var(--muted);">尚無已配對完成的 FIFO 搬磚紀錄（需有同一物品先買後賣之成交記錄）</td></tr>`;
+    } else {
+      mBody.innerHTML = fifo.matchedFlips.map(fl => {
+        const dispName = locItemName(fl.itemHrid, fl.itemHrid.replace(/^\/items\//, ''));
+        const copyNm = cleanCopyName(dispName);
+        return `<tr>
+          <td class="mono muted" style="font-size:11px;">${fmtTime(Math.floor(fl.sellTs / 1000))}</td>
+          <td>
+            <strong><span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span></strong>
+            ${fl.enh > 0 ? `<span class="enh-tag">+${fl.enh}</span>` : ''}
+            ${fl.tax > 0.05 ? `<span class="flag-tag flag-red">18%稅</span>` : ''}
+          </td>
+          <td class="mono">${fmtGP(fl.buyPrice)} → ${fmtGP(fl.sellPrice)} × ${fl.qty}</td>
+          <td class="mono ${fl.profitGP > 0 ? 'pos' : (fl.profitGP < 0 ? 'neg' : 'muted')}" style="font-weight:700;">${fmtGP(fl.profitGP)}</td>
+          <td class="mono ${fl.roi > 0 ? 'pos' : (fl.roi < 0 ? 'neg' : 'muted')}">${fmtPct(fl.roi, true)}</td>
+          <td class="mono muted">${fl.holdHours.toFixed(1)}h</td>
+          <td>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="btn sm" data-gist-ignore="${escAttr(fl.buyOrderId)}" data-tip="將此筆買單標記為自用忽略並重新 FIFO 配對">忽略買</button>
+              <button class="btn sm" data-gist-ignore="${escAttr(fl.sellOrderId)}" data-tip="將此筆賣單標記為非搬磚忽略並重新 FIFO 配對">忽略賣</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    // View 3: Unmatched Ledger (Self-use buys / Drop sells / Ignored orders)
+    const uRows = [];
+    for (const us of fifo.unmatchedSells) {
+      const dispName = locItemName(us.itemHrid, us.itemHrid.replace(/^\/items\//, ''));
+      uRows.push({
+        sortTs: us.ts,
+        badge: `<span class="pill purple">打寶自賣 / 無買入底</span>`,
+        ts: us.ts, dispName, enh: us.enh,
+        detail: `賣 ${fmtGP(us.price)} × ${us.qty}（實拿 ${fmtGP(us.netProceedsGP)}）`,
+        statusTxt: us.order.terminal ? '已結束' : '進行中',
+        btnHtml: `<button class="btn sm amber" data-gist-ignore="${escAttr(us.orderId)}">🙈 忽略</button>`
+      });
+    }
+    for (const lot of fifo.openLots.filter(x => !x.hasSellActivity)) {
+      const dispName = locItemName(lot.itemHrid, lot.itemHrid.replace(/^\/items\//, ''));
+      uRows.push({
+        sortTs: lot.buyTs,
+        badge: `<span class="pill blue">純買未賣 / 可能自用</span>`,
+        ts: lot.buyTs, dispName, enh: lot.enh,
+        detail: `買 ${fmtGP(lot.buyPrice)} × ${lot.remainingQty}（花費 ${fmtGP(lot.buyPrice * lot.remainingQty)}）`,
+        statusTxt: lot.order.terminal ? '已買完未賣' : '掛買中',
+        btnHtml: `<button class="btn sm amber" data-gist-ignore="${escAttr(lot.orderId)}">🙈 忽略自用</button>`
+      });
+    }
+    for (const ig of fifo.ignoredOrders) {
+      const dispName = locItemName(ig.itemHrid, ig.itemHrid.replace(/^\/items\//, ''));
+      uRows.push({
+        sortTs: ig.lastUpdatedAt,
+        badge: `<span class="pill">已忽略</span>`,
+        ts: ig.lastUpdatedAt, dispName, enh: ig.enh,
+        detail: `${ig.isSell ? '賣' : '買'} ${fmtGP(ig.price)} × ${ig.filledQty}/${ig.orderQty}`,
+        statusTxt: ig.terminal ? '已結束' : '進行中',
+        btnHtml: `<button class="btn sm green" data-gist-restore="${escAttr(ig.id)}">↩️ 還原</button>`
+      });
+    }
+    uRows.sort((a, b) => b.sortTs - a.sortTs);
+    document.getElementById('autoUnmatchedCnt').textContent = uRows.length;
+    const uBody = document.getElementById('autoUnmatchedBody');
+    if (!uRows.length) {
+      uBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:18px;color:var(--muted);">目前沒有未配對自用／打寶流水或已忽略項目</td></tr>`;
+    } else {
+      uBody.innerHTML = uRows.map(r => `<tr>
+        <td>${r.badge}</td>
+        <td class="mono muted" style="font-size:11px;">${fmtTime(Math.floor(r.ts / 1000))}</td>
+        <td><strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(r.dispName))}" data-tip="點一下複製物品名稱">${escHtml(r.dispName)}</span></strong> ${r.enh > 0 ? `<span class="enh-tag">+${r.enh}</span>` : ''}</td>
+        <td class="mono">${escHtml(r.detail)}</td>
+        <td class="muted">${escHtml(r.statusTxt)}</td>
+        <td>${r.btnHtml}</td>
+      </tr>`).join('');
+    }
+  }
+
   function renderJournal() {
+    renderAutoLedger();
     const openList = journal.filter(j => j.status === 'open');
     const closedList = journal.filter(j => j.status !== 'open');
-    document.getElementById('tabOpenCnt').textContent = openList.length;
+    const autoOpenTotal = autoFifoCache ? (autoFifoCache.activeOrders.length + autoFifoCache.openLots.length) : 0;
+    document.getElementById('tabOpenCnt').textContent = openList.length + autoOpenTotal;
 
     const cal = computePersonalCalibration();
     const totalProfit = closedList.reduce((s, j) => s + (j.realized_gp || 0), 0);
@@ -1543,11 +2576,12 @@
       grid.innerHTML = openList.map(tr => {
         const liveIt = computedItems.find(x => x.key === tr.key);
         const pb = getExitPlaybook(tr, liveIt);
-        const aBE = alignTickCeil(tr.buy_price / (1 - (tr.tax || 0.04)), tr.enh || 0);
-        return `<div class="pos-card" data-uid="${tr.uid}">
+        const aBE = alignTickCeil(Math.max(1, Number(tr.buy_price) || 1) / (1 - (tr.tax || 0.04)), tr.enh || 0);
+        const jName = locItemName(tr.id, tr.name);
+        return `<div class="pos-card" data-uid="${escAttr(tr.uid)}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
-              <strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(locItemName(tr.id, tr.name)))}" data-tip="點一下複製物品名稱">${locItemName(tr.id, tr.name)}</span> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</strong>
+              <strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(jName))}" data-tip="點一下複製物品名稱">${escHtml(jName)}</span> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</strong>
               <span class="pill ${tr.stage === 'holding' ? 'green' : 'blue'}" style="margin-left:6px;">${tr.stage === 'holding' ? '已買到持有中' : '掛買排隊中'}</span>
             </div>
             <span class="muted mono" style="font-size:11px;">建倉 ${fmtTime(tr.created_at)} · 被壓 ${tr.undercuts || 0} 次</span>
@@ -1557,13 +2591,13 @@
             <div class="kv"><div class="k">目標賣價 × 件數</div><div class="v">${fmtGP(tr.target_sell)} × ${tr.qty}</div></div>
             <div class="kv"><div class="k">最新市場 Bid / Ask</div><div class="v">${liveIt ? `${fmtGP(liveIt.b_live)} / ${fmtGP(liveIt.a_live)}` : '--'}</div></div>
           </div>
-          <div class="playbook-box ${pb.cls}">${pb.text}</div>
+          <div class="playbook-box ${pb.cls}">${escHtml(pb.text)}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${tr.stage === 'bidding' ? `<button class="btn sm primary" data-act="mark-bought" data-uid="${tr.uid}">📦 我已買到</button>` : ''}
-            <button class="btn sm" data-act="inc-undercut" data-uid="${tr.uid}">⚡ 被壓單 +1</button>
-            <button class="btn sm green" data-act="close-win" data-uid="${tr.uid}">✅ 達標完銷</button>
-            <button class="btn sm amber" data-act="close-nofill" data-uid="${tr.uid}">⏳ 未買到撤單</button>
-            <button class="btn sm red" data-act="close-loss" data-uid="${tr.uid}">✂️ 降價/砍倉</button>
+            ${tr.stage === 'bidding' ? `<button class="btn sm primary" data-act="mark-bought" data-uid="${escAttr(tr.uid)}">📦 我已買到</button>` : ''}
+            <button class="btn sm" data-act="inc-undercut" data-uid="${escAttr(tr.uid)}">⚡ 被壓單 +1</button>
+            <button class="btn sm green" data-act="close-win" data-uid="${escAttr(tr.uid)}">✅ 達標完銷</button>
+            <button class="btn sm amber" data-act="close-nofill" data-uid="${escAttr(tr.uid)}">⏳ 未買到撤單</button>
+            <button class="btn sm red" data-act="close-loss" data-uid="${escAttr(tr.uid)}">✂️ 降價/砍倉</button>
           </div>
         </div>`;
       }).join('');
@@ -1577,15 +2611,16 @@
         const hrs = Math.max(0.1, ((tr.closed_at || tr.created_at) - tr.created_at) / 3600);
         const stPill = tr.status === 'nofill' ? `<span class="pill amber">未買到撤單</span>`
           : (tr.realized_gp > 0 ? `<span class="pill green">獲利完銷</span>` : `<span class="pill red">虧損/砍倉</span>`);
+        const jName = locItemName(tr.id, tr.name);
         return `<tr>
           <td class="mono muted" style="font-size:11px;">${fmtTime(tr.closed_at)}</td>
-          <td><strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(locItemName(tr.id, tr.name)))}" data-tip="點一下複製物品名稱">${locItemName(tr.id, tr.name)}</span></strong> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</td>
+          <td><strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(jName))}" data-tip="點一下複製物品名稱">${escHtml(jName)}</span></strong> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</td>
           <td>${stPill}</td>
           <td class="mono">${fmtGP(tr.buy_price)} → ${tr.sell_price ? fmtGP(tr.sell_price) : '--'} × ${tr.qty}</td>
           <td class="mono ${tr.realized_gp > 0 ? 'pos' : (tr.realized_gp < 0 ? 'neg' : 'muted')}">${tr.status === 'nofill' ? '0' : `${fmtGP(tr.realized_gp)} (${fmtPct(tr.realized_roi, true)})`}</td>
           <td class="mono muted">${fmtPct(tr.pred_p_win)} / ${fmtPct(tr.pred_e_r, true)}</td>
           <td class="mono muted">${tr.undercuts || 0}次 / ${hrs.toFixed(1)}h</td>
-          <td><button class="btn sm" data-del-uid="${tr.uid}">🗑</button></td>
+          <td><button class="btn sm" data-del-uid="${escAttr(tr.uid)}">🗑</button></td>
         </tr>`;
       }).join('');
     }
@@ -1741,7 +2776,8 @@
 
       recomputeAllClient();
     } catch (err) {
-      document.getElementById('boardBody').innerHTML = `<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--red);">讀取雲端資料失敗：${err.message}</td></tr>`;
+      document.getElementById('boardBody').innerHTML = `<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--red);">讀取雲端資料失敗：${escHtml(err && err.message ? err.message : err)}</td></tr>`;
+      renderJournal();
     }
   }
 
@@ -1927,7 +2963,60 @@
     }
 
     const delEl = ev.target.closest('[data-del-uid]');
-    if (delEl) { journal = journal.filter(x => x.uid !== delEl.dataset.delUid); saveJournal(); recomputeAllClient(); }
+    if (delEl) { journal = journal.filter(x => x.uid !== delEl.dataset.delUid); saveJournal(); recomputeAllClient(); return; }
+
+    const ignEl = ev.target.closest('[data-gist-ignore]');
+    if (ignEl) { ev.stopPropagation(); setGistOrderIgnored(ignEl.dataset.gistIgnore, true); return; }
+
+    const resEl = ev.target.closest('[data-gist-restore]');
+    if (resEl) { ev.stopPropagation(); setGistOrderIgnored(resEl.dataset.gistRestore, false); return; }
+  });
+
+  // Cloud Gist Sync UI wiring
+  document.getElementById('inpGistId').value = gistCfg.gistId;
+  document.getElementById('inpGistToken').value = gistCfg.token;
+  document.getElementById('chkAutoCalib').addEventListener('change', recomputeAllClient);
+
+  document.getElementById('btnGistConnect').addEventListener('click', () => {
+    gistCfgEpoch += 1;
+    clearTimeout(gistToggleTimer);
+    gistCfg = {
+      gistId: sanitizeGistId(document.getElementById('inpGistId').value),
+      token: sanitizeToken(document.getElementById('inpGistToken').value)
+    };
+    document.getElementById('inpGistId').value = gistCfg.gistId;
+    document.getElementById('inpGistToken').value = gistCfg.token;
+    if (!gistCfg.gistId || !gistCfg.token) {
+      showToast('⚠️ 請填入完整的私人 Gist ID 與 GitHub Token');
+      return;
+    }
+    saveGistCfg();
+    syncGistLedger('connect', true);
+  });
+
+  document.getElementById('btnGistSyncNow').addEventListener('click', () => {
+    if (!gistCfg.gistId || !gistCfg.token) {
+      showToast('⚠️ 請先填入 Gist ID 與 Token 並點「連結並同步」');
+      return;
+    }
+    syncGistLedger('manual', true);
+  });
+
+  document.getElementById('btnGistDisconnect').addEventListener('click', () => {
+    gistCfgEpoch += 1;
+    clearTimeout(gistToggleTimer);
+    gistResyncQueued = false;
+    gistCfg = { gistId: '', token: '' };
+    gistLedger = createEmptyLedger();
+    gistSyncStatus = 'disconnected';
+    gistLastSyncMs = 0;
+    gistLastError = '';
+    localStorage.removeItem(LS_GIST_CFG);
+    localStorage.removeItem(LS_GIST_LEDGER);
+    document.getElementById('inpGistId').value = '';
+    document.getElementById('inpGistToken').value = '';
+    recomputeAllClient();
+    showToast('已中斷 Gist 連結並清除本機儲存的 Token 與快取');
   });
 
   document.getElementById('mCloseBtn').addEventListener('click', () => document.getElementById('detailModal').classList.remove('open'));
@@ -1961,7 +3050,10 @@
     } catch { showToast('備份檔格式錯誤'); }
   });
 
-  loadCloudData().then(() => syncLiveOfficialApi(true));
+  loadCloudData().then(() => {
+    syncLiveOfficialApi(true);
+    if (gistCfg.gistId && gistCfg.token) syncGistLedger('auto_load', true);
+  });
 })();
 </script>
 </body>
