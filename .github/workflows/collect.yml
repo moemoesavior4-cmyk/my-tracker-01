@@ -2,13 +2,15 @@ name: Collect MWI Market & Deploy Pages
 
 on:
   schedule:
+    # 避開全網整點 :00/:30 排程塞車，每 20 分鐘錯峰輪詢一次（未更新透過 ETag 0.2 秒結束）
+    # 若欲把漏抓率壓到 <0.5%，可另用免費 cron-job.org 每小時 :12 觸發 workflow_dispatch 保底
     - cron: "7,27,47 * * * *"
   push:
     branches: ["main"]
   workflow_dispatch:
     inputs:
       force_recompute:
-        description: "強制依現有 30 天原始資料重算並重新部署網頁"
+        description: "強制依現有 30 天原始資料重算並重新部署網頁（未勾選時與排程相同僅於有新資料才重算）"
         type: boolean
         default: true
 
@@ -22,11 +24,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  collect-and-deploy:
+  collect:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      should_deploy: ${{ steps.run_engine.outputs.should_deploy }}
 
     steps:
       - name: Checkout main code
@@ -53,10 +54,10 @@ jobs:
             mkdir -p data/raw
           fi
 
-      - name: Collect live snapshot & run v2.1 scoring engine
+      - name: Collect live snapshot & run v2.3 scoring engine
         id: run_engine
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || { [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_recompute }}" = "false" ]; }; then
             python3 scripts/collect_and_score.py \
               --config config.json \
               --data-dir _data_branch/data \
@@ -70,7 +71,7 @@ jobs:
               --force-recompute
           fi
 
-          if [ -f "site/data/latest_scores.json" ]; then
+          if [ -f "site/data/latest_scores_0.json" ] || [ -f "site/data/latest_scores.json" ]; then
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
@@ -82,7 +83,7 @@ jobs:
           cd _data_branch
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
+          git add -A data/
           if ! git diff --cached --quiet; then
             TS=$(python3 -c "import json; print(json.load(open('data/collector_state.json')).get('last_api_ts', 'init'))")
             git commit -m "data: snapshot ${TS}"
@@ -101,7 +102,15 @@ jobs:
         with:
           path: site
 
+  deploy:
+    needs: collect
+    if: needs.collect.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        if: steps.run_engine.outputs.should_deploy == 'true'
         uses: actions/deploy-pages@v4
