@@ -670,11 +670,11 @@ def test_userscript_static_and_security() -> None:
     assert not re.search(r"\.\s*send\s*\(", src), "FORBIDDEN: .send( call found in read-only userscript!"
     assert not re.search(r"\.\s*click\s*\(", src), "FORBIDDEN: .click() call found in read-only userscript!"
 
-    # Dual transport, dual storage, mobile lifecycle, CRDT schema
+    # Dual transport, dual storage, mobile lifecycle, CRDT v2 schema (with v1 read compat)
     for token in [
         "GM_xmlhttpRequest", "fetch", "GM_getValue", "GM_setValue", "localStorage",
-        "visibilitychange", "pagehide", "mwi_flip_ledger_v1", "mwi_flip_ledger.json",
-        "REDACTED_ID", "canonicalSemanticKey", "mergeLedgers",
+        "visibilitychange", "pagehide", "mwi_flip_ledger_v2", "mwi_flip_ledger_v1", "mwi_flip_ledger.json",
+        "REDACTED_ID", "canonicalSemanticKey", "mergeLedgers", "prunedIds", "PRUNE_AGE_AGGRESSIVE_MS",
     ]:
         assert token in src, f"Missing expected userscript symbol: {token}"
 
@@ -738,26 +738,37 @@ def test_site_index_html_and_preservation() -> None:
     assert not re.search(r"ghp_[A-Za-z0-9]{20,}", html), "Hardcoded classic PAT found in site/index.html!"
     assert not re.search(r"github_pat_[A-Za-z0-9_]{20,}", html), "Hardcoded fine-grained PAT found in site/index.html!"
 
-    # Preserved existing features
+    # Preserved existing features (v2.3: manual localStorage journal removed in favor of 100% Gist auto-ledger)
     for required_existing in [
         "selLang", "btnGlossary", "selMaxPoolShare", "official-locale.js",
-        "locItemName", "ANCHOR_DRIVER_DROP", "btnExportJournal", "btnImportJournal",
-        "openPositionsGrid", "closedJournalBody", "getExitPlaybook", "noindex, nofollow",
+        "locItemName", "ANCHOR_DRIVER_DROP", "btnExportJournal",
+        "getExitPlaybook", "noindex, nofollow",
     ]:
         assert required_existing in html, f"Regressed existing feature in site/index.html: {required_existing}"
 
-    # New Gist + FIFO integration & P0/P1/P2 hardening markers
+    # Verify manual journal legacy elements are cleanly removed
+    for removed_legacy in [
+        "openPositionsGrid", "closedJournalBody", "btnImportJournal",
+        "LS_JOURNAL", "addJournalEntry", "mTrackBtn",
+    ]:
+        assert removed_legacy not in html, f"Legacy manual journal artifact still present in site/index.html: {removed_legacy}"
+
+    # New Gist + FIFO integration & v2.3 hardening markers
     for required_new in [
         "gistSyncPanel", "inpGistId", "inpGistToken", "btnGistConnect",
-        "btnGistSyncNow", "btnGistDisconnect", "chkAutoCalib", "autoKpiBar",
+        "btnGistSyncNow", "btnGistCompact", "btnGistDisconnect", "chkAutoCalib", "autoKpiBar",
+        "chkHideLootSells", "chkHideDustLots", "btnBatchIgnoreLoot",
         "autoOpenGrid", "autoMatchedBody", "autoUnmatchedDetails", "autoUnmatchedBody",
-        "mwi_flip_ledger_v1", "mwi_flip_ledger.json", "computeFifoSettlement",
-        "mergeLedgers", "canonicalSemanticKey", "setGistOrderIgnored",
-        "function escHtml", "escHtml(dispName)", "escHtml(lot.orderId)", "escHtml(ao.id)",
-        "escHtml(r.dispName)", "escHtml(jName)", "gistCfgEpoch", "isFilledStatus",
+        "mwi_flip_ledger_v2", "mwi_flip_ledger_v1", "mwi_flip_ledger.json", "computeFifoSettlement",
+        "mergeLedgers", "compactLedger", "canonicalSemanticKey", "setGistOrderIgnored",
+        "computeAutoTauFromLedger", "promptOverrideOrderFilled", "minProfitableSell",
+        "ensureEnhancedLoaded", "computeLiveTransmute", "LS_PREFS",
+        "BAND_RETURN_RISK", "BAND_CLAMPED", "prunedIds", "closedAbsentOrders", "matchedSellIds",
+        "PRUNE_AGE_AGGRESSIVE_MS", "function escHtml", "escHtml(dispName)", "escHtml(ao.id)",
+        "escHtml(r.dispName)", "gistCfgEpoch", "isFilledStatus",
         "pointer: coarse", "bySellOrder", "cycleHours", "buyCreatedAt",
     ]:
-        assert required_new in html, f"Missing new Gist/FIFO/hardening symbol in site/index.html: {required_new}"
+        assert required_new in html, f"Missing new Gist/FIFO/v2.3 symbol in site/index.html: {required_new}"
 
     # P0-2: Truncated & corrupted JSON abort checks in site/index.html
     assert "Gist 檔案已截斷且缺少 raw_url" in html and "遠端 Gist JSON 格式損毀" in html and "遠端 Gist schema 版本不支援" in html, (
@@ -772,8 +783,13 @@ def test_site_index_html_and_preservation() -> None:
     # P2: Exact filled status suffix check (not .includes('filled'))
     assert ".includes('filled')" not in script_all, "P2 VIOLATION: loose .includes('filled') in site/index.html!"
 
-    # P0-1: Escaped err.message in loadCloudData catch + renders journal on failure
+    # P0-1: Escaped err.message in loadCloudData catch + renders auto-ledger on failure
     assert "讀取雲端資料失敗：${escHtml(" in script_all, "P0-1 VIOLATION: unescaped err.message in loadCloudData!"
+
+    # v1.2 userscript compaction, prunedIds tombstones & multi-tab merge symbols
+    us_src_check = USERSCRIPT_PATH.read_text(encoding="utf-8")
+    for us_v12_sym in ["prunedBeforeTs", "prunedIds", "compactLedger", "repriceSamples", "overrides", "SCRIPT_VERSION = '1.2.0'", "mwi_flip_ledger_v2"]:
+        assert us_v12_sym in us_src_check, f"Missing v1.2 userscript symbol: {us_v12_sym}"
 
     # Every document.getElementById(...) in site/index.html MUST reference an existing DOM id
     id_set = set(ids)
@@ -1143,13 +1159,55 @@ def test_p0_p1_edge_cases() -> None:
     print("[PASS] 5. P0-2 abort guards, deterministic normalizeOrder, multi-char isolation, coalescing & mid-chain ignore OK")
 
 
+def test_v12_compaction_and_overrides() -> None:
+    """Verify v1.2 CRDT compaction (prunedBeforeTs + repriceSamples top-K) and overrides LWW laws."""
+    t0 = 1_798_700_000_000
+    h = 3_600_000
+
+    def norm_samples(lst):
+        by_id = {}
+        for s in lst:
+            sid = s["id"]
+            if sid not in by_id or (s["ts"], s["lifeSec"]) < (by_id[sid]["ts"], by_id[sid]["lifeSec"]):
+                by_id[sid] = s
+        return sorted(by_id.values(), key=lambda x: (-x["ts"], -int(x["id"]) if x["id"].isdigit() else x["id"]))[:150]
+
+    def merge_ov(a, b):
+        if not a:
+            return b
+        if not b:
+            return a
+        if b["updatedAt"] > a["updatedAt"]:
+            return b
+        if a["updatedAt"] > b["updatedAt"]:
+            return a
+        return {"filledQty": max(a["filledQty"], b["filledQty"]), "updatedAt": a["updatedAt"]}
+
+    # 1. top-K repriceSamples join-semilattice check
+    s_a = [{"id": str(i), "ts": t0 + i * 1000, "lifeSec": 300} for i in range(1, 120)]
+    s_b = [{"id": str(i), "ts": t0 + i * 1000, "lifeSec": 300} for i in range(80, 210)]
+    s_c = [{"id": str(i), "ts": t0 + i * 1000, "lifeSec": 300} for i in range(150, 260)]
+    m_ab_c = norm_samples(norm_samples(s_a + s_b) + s_c)
+    m_a_bc = norm_samples(s_a + norm_samples(s_b + s_c))
+    assert len(m_ab_c) == 150 and m_ab_c == m_a_bc, "repriceSamples top-K associativity failed!"
+
+    # 2. overrides LWW check
+    ov1 = {"filledQty": 18, "updatedAt": t0 + h}
+    ov2 = {"filledQty": 20, "updatedAt": t0 + 2 * h}
+    assert merge_ov(ov1, ov2) == ov2 and merge_ov(ov2, ov1) == ov2
+    assert merge_ov(ov1, {"filledQty": 19, "updatedAt": t0 + h})["filledQty"] == 19
+
+    print("[PASS] 6. v1.2 CRDT compaction (repriceSamples top-K) & overrides LWW laws OK")
+
+
 def main() -> int:
     test_userscript_static_and_security()
     test_site_index_html_and_preservation()
     test_crdt_multidevice_merge_laws()
     test_fifo_settlement_tax_and_isolation()
     test_p0_p1_edge_cases()
-    print("ALL 5/5 AUTOLOGGER TEST SUITES PASSED")
+    test_v12_compaction_and_overrides()
+    print("ALL 6/6 AUTOLOGGER TEST SUITES PASSED")
     return 0
 
 

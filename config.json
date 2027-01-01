@@ -18,6 +18,7 @@
     }
   ],
   "band_schedule_note": "官方恢復 ±10% 可交易區間時，在 band_schedule 尾端新增一筆 {\"from\": \"恢復時間+08:00\", \"band\": 0.10} 即可；30 天正式校準從恢復那天起算。",
+  "veto_if_band_returns": false,
   "special_tax_rates": {
     "/items/bag_of_10_cowbells": 0.18,
     "/items/cowbell": 0.18

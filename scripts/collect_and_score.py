@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """
-MWI Market Flipper — Lossless Collector & v2.2 Quantitative Scoring Engine.
+MWI Market Flipper — Lossless Collector & v2.3 Quantitative Scoring Engine.
 Zero external dependencies (Python 3.10+ standard library only).
 
-Upgraded to v2.2 incorporating Opus 5.6 MAX Red-Team Handoff (all 8 P0 + key P1/P2 fixes):
-- Collects & stores official hourly market_values.json alongside marketplace.json (lossless)
-- Preserves vendor sellPrice from itemDetailMap.json
-- Exact MWI Tick Ladder for BOTH +0 (1x) and +1..+20 enhanced gear (5x)
-- Per-unit integer floor tax: floor(a * (1 - tax) + 1e-9)
-- Market Band Regime Engine (regime_epoch hard cut + band_schedule same-state filter + 48h patch shield)
-- band_limits clamping when ±10% band ON; r_if_band_returns veto when band OFF
-- Reference-price (marketValues / mid) trend, volatility (std * sqrt(24)), and shock Z-score (no bid-ask bounce)
-- Price-conditional directional flow (lam_a, lam_b) + cumulative flow curve export for real-time JS UI
-- Quantity-accumulating zero-lookahead Track B (7h step, kappa_hat & r_fail_hat, hard-dropped cross-regime windows)
-- front_share(tau_h, login_h), P_win|buy <= P_rt|buy, P_win == 0 when r_net <= 0, E[r] <= r_net
-- Exact 24-bar V_24h, 5%-volume SPIKE_ASK rule, missing-hour gap telemetry & band-return deviation monitor
+Upgraded to v2.3:
+- est_daily_gp uses risk-adjusted e_r (instead of optimistic kappa * r_net) to avoid REGIME_SHOCK traps
+- Immutable hourly raw storage (data/raw/YYYY-MM-DD/HH_<ts>.json.gz) + auto retention pruning (12x smaller git history, backward-compatible with legacy daily .jsonl.gz)
+- Split outputs: latest_scores_0.json (+0 fast path) + latest_scores_enh.json (+1..+20 lazy load) + latest_scores.json (compat)
+- Lagging marketValues fallback to vwap24 in price-conditional flow when ±10% band is OFF and |vwap24/mv - 1| > 15%
+- Configurable veto_if_band_returns (default False while band OFF: emits BAND_RETURN_RISK warning instead of hard hiding) + BAND_CLAMPED tag when band ON
+- min_profitable_sell() guarantees net_sale(a) > b (fixes 0-GP per-unit floor-tax trap)
+- Exports turns_per_day / q_deploy in modes + Transmute recipe drops for live client recomputation
 """
 
 from __future__ import annotations
@@ -24,6 +20,8 @@ import gzip
 import hashlib
 import json
 import math
+import re
+import shutil
 import sys
 import time
 import urllib.error
@@ -117,6 +115,15 @@ def align_tick_ceil(x: float, enh: int = 0) -> int:
 def net_sale(a: int, tax_rate: float) -> int:
     """MWI floors market tax per unit."""
     return math.floor(a * (1.0 - tax_rate) + 1e-9)
+
+
+def min_profitable_sell(b: int, tax_rate: float, enh: int = 0) -> int:
+    """Lowest legal tick `a` where net_sale(a, tax_rate) > b (strictly positive profit after integer floor tax)."""
+    b = max(1, int(b))
+    a = align_tick_ceil(b / (1.0 - tax_rate), enh)
+    while net_sale(a, tax_rate) <= b:
+        a = step_up_1(a, enh)
+    return a
 
 
 def front_share(tau_h: float, login_h: float) -> float:
@@ -300,7 +307,7 @@ def price_conditional_flow(
 
 def fetch_json_with_etag(url: str, etag: str | None = None, timeout: int = 25) -> tuple[int, dict[str, Any] | None, str | None]:
     headers = {
-        "User-Agent": "MWI-Market-Flipper/2.2 (+https://github.com)",
+        "User-Agent": "MWI-Market-Flipper/2.3 (+https://github.com)",
         "Accept": "application/json",
     }
     if etag:
@@ -384,10 +391,42 @@ def load_or_refresh_item_catalog(data_dir: Path, item_detail_url: str, force: bo
     return {}
 
 
-def collect_snapshot(data_dir: Path, marketplace_url: str, market_values_url: str | None = None) -> tuple[bool, int | None]:
+def prune_old_raw_snapshots(data_dir: Path, latest_api_ts: int, retention_days: int = 30) -> int:
+    """Remove raw snapshot files/folders strictly older than (retention_days + 5) days to keep git data branch lean."""
+    raw_dir = data_dir / "raw"
+    if not raw_dir.exists() or latest_api_ts <= 0:
+        return 0
+    keep_days = max(7, int(retention_days) + 5)
+    cutoff_day = datetime.fromtimestamp(latest_api_ts - keep_days * 86400, tz=timezone.utc).strftime("%Y-%m-%d")
+    removed = 0
+    for entry in raw_dir.iterdir():
+        name = entry.name
+        day_prefix = name[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day_prefix):
+            continue
+        if day_prefix < cutoff_day:
+            try:
+                if entry.is_dir() and name == day_prefix:
+                    shutil.rmtree(entry)
+                    removed += 1
+                elif entry.is_file() and name == f"{day_prefix}.jsonl.gz":
+                    entry.unlink()
+                    removed += 1
+            except Exception as exc:
+                print(f"[warn] Failed to prune {entry}: {exc}", file=sys.stderr)
+    return removed
+
+
+def collect_snapshot(
+    data_dir: Path,
+    marketplace_url: str,
+    market_values_url: str | None = None,
+    retention_days: int = 30,
+) -> tuple[bool, int | None]:
     """
     Fetch marketplace.json (with ETag) + market_values.json, deduplicate by official api_ts,
-    and append lossless raw JSON line to data/raw/YYYY-MM-DD.jsonl.gz.
+    and write an immutable hourly gzip file data/raw/YYYY-MM-DD/HH_<api_ts>.json.gz
+    (eliminating 24x daily gzip rewrites in git history).
     """
     state_path = data_dir / "collector_state.json"
     state: dict[str, Any] = {}
@@ -431,10 +470,12 @@ def collect_snapshot(data_dir: Path, marketplace_url: str, market_values_url: st
         print(f"[warn] market_values.json failed: {exc}", file=sys.stderr)
 
     fetched_at = int(time.time())
-    day_str = datetime.fromtimestamp(api_ts, tz=timezone.utc).strftime("%Y-%m-%d")
-    raw_dir = data_dir / "raw"
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    day_file = raw_dir / f"{day_str}.jsonl.gz"
+    dt_utc = datetime.fromtimestamp(api_ts, tz=timezone.utc)
+    day_str = dt_utc.strftime("%Y-%m-%d")
+    hh_str = dt_utc.strftime("%H")
+    day_dir = data_dir / "raw" / day_str
+    day_dir.mkdir(parents=True, exist_ok=True)
+    snap_file = day_dir / f"{hh_str}_{api_ts}.json.gz"
 
     record = {
         "api_ts": api_ts,
@@ -443,29 +484,14 @@ def collect_snapshot(data_dir: Path, marketplace_url: str, market_values_url: st
         "marketValues": values,
         "marketValuesVersion": values_version,
     }
-    line = (json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+    raw_bytes = (json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
 
-    existing_records: dict[int, bytes] = {}
-    if day_file.exists():
-        with gzip.open(day_file, "rb") as f:
-            for raw_line in f:
-                raw_line_s = raw_line.strip()
-                if not raw_line_s:
-                    continue
-                try:
-                    obj = json.loads(raw_line_s.decode("utf-8"))
-                    ts_k = int(obj.get("api_ts", obj.get("timestamp", 0)))
-                    if ts_k > 0:
-                        existing_records[ts_k] = raw_line_s + b"\n"
-                except Exception:
-                    continue
-    existing_records[api_ts] = line
-
-    tmp_file = day_file.with_suffix(".gz.tmp")
+    tmp_file = snap_file.with_suffix(".gz.tmp")
     with gzip.open(tmp_file, "wb", compresslevel=6) as f:
-        for ts_k in sorted(existing_records.keys()):
-            f.write(existing_records[ts_k])
-    tmp_file.replace(day_file)
+        f.write(raw_bytes)
+    tmp_file.replace(snap_file)
+
+    pruned = prune_old_raw_snapshots(data_dir, api_ts, retention_days=retention_days)
 
     state.update({
         "last_api_ts": api_ts,
@@ -473,38 +499,54 @@ def collect_snapshot(data_dir: Path, marketplace_url: str, market_values_url: st
         "last_fetched_at": fetched_at,
         "last_values_version": values_version,
     })
+    state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    print(f"[collect] Saved api_ts={api_ts} (values={'OK' if values else 'NONE'}) to {day_file.name} ({len(existing_records)} today)")
+    prune_note = f", pruned={pruned}" if pruned else ""
+    print(f"[collect] Saved api_ts={api_ts} (values={'OK' if values else 'NONE'}) to {day_str}/{snap_file.name}{prune_note}")
     return True, api_ts
 
 
 def load_raw_snapshots(data_dir: Path, retention_days: int = 30) -> list[dict[str, Any]]:
+    """Load both legacy daily data/raw/YYYY-MM-DD.jsonl.gz and immutable hourly data/raw/YYYY-MM-DD/*.json.gz."""
     raw_dir = data_dir / "raw"
     if not raw_dir.exists():
         return []
-    files = sorted(raw_dir.glob("*.jsonl.gz"))
-    if len(files) > retention_days + 2:
-        files = files[-(retention_days + 2):]
+
+    files_by_day: dict[str, list[Path]] = {}
+    for fp in sorted(raw_dir.glob("*.jsonl.gz")):
+        day_key = fp.name[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day_key):
+            files_by_day.setdefault(day_key, []).append(fp)
+    for d in sorted(raw_dir.iterdir()):
+        if d.is_dir() and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d.name):
+            hourly = sorted(d.glob("*.json.gz"))
+            if hourly:
+                files_by_day.setdefault(d.name, []).extend(hourly)
+
+    day_keys = sorted(files_by_day.keys())
+    if len(day_keys) > retention_days + 2:
+        day_keys = day_keys[-(retention_days + 2):]
 
     by_ts: dict[int, dict[str, Any]] = {}
-    for fp in files:
-        try:
-            with gzip.open(fp, "rt", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    obj = json.loads(line)
-                    ts = int(obj.get("api_ts", obj.get("timestamp", 0)))
-                    md = obj.get("marketData")
-                    if ts > 0 and isinstance(md, dict):
-                        by_ts[ts] = {
-                            "api_ts": ts,
-                            "marketData": md,
-                            "marketValues": obj.get("marketValues"),
-                        }
-        except Exception as exc:
-            print(f"[warn] Error reading {fp.name}: {exc}", file=sys.stderr)
+    for dk in day_keys:
+        for fp in files_by_day[dk]:
+            try:
+                with gzip.open(fp, "rt", encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        obj = json.loads(line)
+                        ts = int(obj.get("api_ts", obj.get("timestamp", 0)))
+                        md = obj.get("marketData")
+                        if ts > 0 and isinstance(md, dict):
+                            by_ts[ts] = {
+                                "api_ts": ts,
+                                "marketData": md,
+                                "marketValues": obj.get("marketValues"),
+                            }
+            except Exception as exc:
+                print(f"[warn] Error reading {fp}: {exc}", file=sys.stderr)
 
     ordered = [by_ts[k] for k in sorted(by_ts.keys())]
     if not ordered:
@@ -768,7 +810,7 @@ def run_track_b_backtest(
         if a_buy_bar > 0:
             a_ord = step_down_1(a_buy_bar, enh) if front else a_buy_bar
             if net_sale(a_ord, tax_rate) <= b_ord:
-                a_ord = align_tick_ceil(b_ord / (1.0 - tax_rate), enh)
+                a_ord = min_profitable_sell(b_ord, tax_rate, enh)
         else:
             a_ord = a_init
 
@@ -867,6 +909,7 @@ def evaluate_mode_economics(
     patch_shield: bool,
     band_hi_if_returns: int | None = None,
     same_state_hours: int = 99,
+    veto_band_return: bool = False,
 ) -> dict[str, Any]:
     r_band = (
         (net_sale(min(a_eff, band_hi_if_returns), tax_rate) - b_eff) / b_eff
@@ -904,7 +947,7 @@ def evaluate_mode_economics(
         (same_state_hours < 12)
         or (e_r <= 0.0)
         or (r_net <= min_r)
-        or (r_band is not None and r_band <= 0.0)
+        or (veto_band_return and r_band is not None and r_band <= 0.0)
     )
 
     turns_per_day = 0.0
@@ -914,7 +957,8 @@ def evaluate_mode_economics(
         cycle_h = (q_deploy / (f_eff * lam_b)) + (q_deploy / (f_eff * lam_a)) + login_h
         turns_per_day = 24.0 / max(0.25, cycle_h)
     if not veto and q_deploy > 0 and turns_per_day > 0.0:
-        est_daily_gp = turns_per_day * q_deploy * b_eff * kappa * r_net
+        # v2.3: Use risk-adjusted e_r (includes (1 - p_rt) * r_fail downside) instead of optimistic kappa * r_net
+        est_daily_gp = turns_per_day * q_deploy * b_eff * e_r
         # Conservative lower confidence bound on P_win for ranking (Opus P1)
         p_win_lcb = max(0.0, p_win - 0.84 * math.sqrt(max(0.0, p_win * (1.0 - p_win)) / (6.0 + n_eff)))
         s_gp = 1.0 - math.exp(-(est_daily_gp / max(1.0, slot_budget)) / 0.04)
@@ -1049,6 +1093,11 @@ def _eval_transmute_snapshot(
         if best_ev_bid < 1_000_000.0:
             continue
 
+        drops_compact = [
+            [h_out, round(float(dr) * float(avg_cnt), 6)]
+            for h_out, dr, avg_cnt in dt
+            if h_out != hrid
+        ]
         out[hrid] = {
             "pool": "ps_stone",
             "label": "賢石接盤",
@@ -1059,6 +1108,11 @@ def _eval_transmute_snapshot(
             "ev_bid": round(best_ev_bid, 1),
             "ev_ask": round(max(best_ev_bid, best_ev_ask), 1),
             "is_book": False,
+            "sr": round(sr, 4),
+            "self_r": round(self_r, 6),
+            "coin_fee": int(coin_fee),
+            "tea_mult": round(alch_tea_mult, 5),
+            "drops": drops_compact,
         }
 
     return out
@@ -1152,6 +1206,11 @@ def compute_transmute_anchors(
             "anchored": anchored,
             "role": role,
             "drv_chg_24h": drv_chg,
+            "sr": rec.get("sr"),
+            "self_r": rec.get("self_r"),
+            "coin_fee": rec.get("coin_fee"),
+            "tea_mult": rec.get("tea_mult"),
+            "drops": rec.get("drops"),
         }
 
     return result
@@ -1183,6 +1242,7 @@ def compute_all_scores(
     num_buckets = int(config.get("history_buckets", 32))
     login_h = float(config.get("login_interval_h", 4.0))
     tau_h = float(config.get("tau_undercut_h", 3.0))
+    veto_if_band_returns = bool(config.get("veto_if_band_returns", False))
     phi = front_share(tau_h, login_h)
 
     regime_epoch_ts = parse_epoch(config.get("regime_epoch"))
@@ -1534,15 +1594,21 @@ def compute_all_scores(
                     if arr_i and enh < len(arr_i) and arr_i[enh]:
                         emv[i] = float(arr_i[enh])
 
-            def fair_fn(i: int, _e=emv, _v=vwap24) -> tuple[float | None, float | None]:
-                if _e[i] and _e[-1]:
+            use_mv_for_flow = (emv[-1] is not None)
+            if use_mv_for_flow and band_now is None and v_24h_inc_sum >= 5.0 and vwap24[-1] and emv[-1]:
+                if abs(vwap24[-1] / emv[-1] - 1.0) > 0.15:
+                    use_mv_for_flow = False
+
+            def fair_fn(i: int, _e=emv, _v=vwap24, _use_mv=use_mv_for_flow) -> tuple[float | None, float | None]:
+                if _use_mv and _e[i] and _e[-1]:
                     return _e[i], _e[-1]
                 return _v[i], _v[-1]
 
-            fair_now = emv[-1] if emv[-1] else vwap24[-1]
+            fair_now = (emv[-1] if (use_mv_for_flow and emv[-1]) else vwap24[-1])
+            fc_basis = "mv" if (use_mv_for_flow and emv[-1]) else "vwap"
             ask_pts, bid_pts, fc_hours = build_flow_curve_and_query(timestamps, rows, v_delta, u_pre, fair_fn, ok)
             if fc_hours > 0 and fair_now and fair_now > 0:
-                flow_curve_out = {"f": round(fair_now, 2), "h": fc_hours, "a": ask_pts, "b": bid_pts}
+                flow_curve_out = {"f": round(fair_now, 2), "h": fc_hours, "basis": fc_basis, "a": ask_pts, "b": bid_pts}
 
             evs: list[dict[str, Any]] = []
             for mode, b_e, a_e in (("front", b_front, a_front), ("queue", b_q, a_q)):
@@ -1559,7 +1625,8 @@ def compute_all_scores(
                     evaluate_mode_economics(
                         b_now, b_e, a_e, tax_rate, mode == "queue", f_liq, m_trend, m_vol, sigma_24h,
                         bt, v_24h, la, lb, phi, login_h, slot_budget, patch_shield,
-                        lim[1] if (lim is not None and band_now is None) else None, hrs
+                        lim[1] if (lim is not None and band_now is None) else None, hrs,
+                        veto_band_return=veto_if_band_returns,
                     )
                 )
             eval_front, eval_queue = evs
@@ -1582,6 +1649,8 @@ def compute_all_scores(
                     "r_fail_hat": ev["r_fail_hat"],
                     "lam_a": ev["lam_a"],
                     "lam_b": ev["lam_b"],
+                    "turns_per_day": ev["turns_per_day"],
+                    "q_deploy": ev["q_deploy"],
                 }
 
             modes_out = {"front": _compact_bt(eval_front), "queue": _compact_bt(eval_queue)}
@@ -1592,6 +1661,15 @@ def compute_all_scores(
                 best_mode_obj = eval_queue
             else:
                 best_mode_obj = eval_front
+
+            if best_mode_obj is not None:
+                if band_now is not None and lim is not None:
+                    b_raw = step_up_1(b_now, enh) if best_mode_obj["mode"] == "front" else b_now
+                    a_raw = step_down_1(a_capped, enh) if best_mode_obj["mode"] == "front" else a_capped
+                    if b_raw < lim[0] or a_raw > lim[1]:
+                        flags.append("BAND_CLAMPED")
+                elif band_now is None and best_mode_obj["r_if_band_returns"] is not None and best_mode_obj["r_if_band_returns"] <= 0.0:
+                    flags.append("BAND_RETURN_RISK")
 
         scored_items.append({
             "key": pair_key,
@@ -1646,7 +1724,7 @@ def compute_all_scores(
     )
 
     meta = {
-        "version": "2.2",
+        "version": "2.3",
         "generated_at": int(time.time()),
         "latest_api_ts": t_now,
         "first_api_ts": t_first,
@@ -1666,6 +1744,8 @@ def compute_all_scores(
         "pct_deviating_gt_12pct": pct_dev_gt12,
         "has_market_values": bool(latest_mv),
         "patch_shield": patch_shield,
+        "veto_if_band_returns": veto_if_band_returns,
+        "split_scores": True,
         "default_slot_budget": int(slot_budget),
         "login_interval_h": login_h,
         "tau_undercut_h": tau_h,
@@ -1683,7 +1763,18 @@ def write_outputs(out_dir: Path, meta: dict[str, Any], latest_scores: dict[str, 
     buckets_dir = out_dir / "history_buckets"
     buckets_dir.mkdir(parents=True, exist_ok=True)
 
+    all_items = latest_scores.get("items") or []
+    items_0 = [x for x in all_items if int(x.get("enh", 0)) == 0]
+    items_enh = [x for x in all_items if int(x.get("enh", 0)) > 0]
+
     (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "latest_scores_0.json").write_text(
+        json.dumps({"meta": meta, "items": items_0}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    (out_dir / "latest_scores_enh.json").write_text(
+        json.dumps({"meta": meta, "items": items_enh}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    # Keep combined latest_scores.json for backwards compatibility
     (out_dir / "latest_scores.json").write_text(
         json.dumps(latest_scores, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
@@ -1694,7 +1785,7 @@ def write_outputs(out_dir: Path, meta: dict[str, Any], latest_scores: dict[str, 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="MWI Market Flipper Collector & v2.2 Scoring Engine")
+    parser = argparse.ArgumentParser(description="MWI Market Flipper Collector & v2.3 Scoring Engine")
     parser.add_argument("--config", default="config.json", help="Path to config.json")
     parser.add_argument("--data-dir", default="data", help="Directory for lossless raw snapshots & state")
     parser.add_argument("--out-dir", default="site/data", help="Output directory for frontend JSON files")
@@ -1709,7 +1800,12 @@ def main() -> int:
 
     saved_new = False
     if not args.skip_fetch:
-        saved_new, _ = collect_snapshot(data_dir, config["marketplace_url"], config.get("market_values_url"))
+        saved_new, _ = collect_snapshot(
+            data_dir,
+            config["marketplace_url"],
+            config.get("market_values_url"),
+            retention_days=int(config.get("retention_days", 30)),
+        )
 
     if args.only_score_if_new and not saved_new and not args.force_recompute:
         print("[score] --only-score-if-new: API unchanged, fast exit.")
@@ -1731,7 +1827,7 @@ def main() -> int:
     write_outputs(out_dir, meta, latest_scores, buckets)
     elapsed = time.time() - t0
     print(
-        f"[score] v2.2 Done in {elapsed:.2f}s | snaps={meta['snapshot_count']} (miss={meta['missing_hours']}) "
+        f"[score] v2.3 Done in {elapsed:.2f}s | snaps={meta['snapshot_count']} (miss={meta['missing_hours']}) "
         f"| same_state={meta['same_state_hours']}h | band={meta['band_now']} | mv={meta['has_market_values']} "
         f"| pairs={meta['total_pairs']} | rec={meta['recommended_count']}"
     )

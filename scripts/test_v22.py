@@ -52,7 +52,10 @@ def t10():
     sch = [{"from": T0 - H, "band": 0.10}, {"from": T0 + H * 71, "band": None}, {"from": T0 + H * 95, "band": 0.10}]
     return top(snaps(102, f), band_schedule=sch)[0]["v_24h"] <= 3000
 def t11(): return top(snaps(30, flat(398_400, 217_600, 300), 224_000), band_schedule=[{"from": T0 - H, "band": 0.10}])[1]["a_eff"] <= 249_000
-def t12(): return top(snaps(30, flat(260_000, 170_000, 300), 150_000), band_schedule=[{"from": T0 - H, "band": None}])[1]["est_daily_gp"] == 0
+def t12():
+    it_warn, b_warn = top(snaps(30, flat(260_000, 170_000, 300), 150_000), band_schedule=[{"from": T0 - H, "band": None}])
+    _, b_veto = top(snaps(30, flat(260_000, 170_000, 300), 150_000), band_schedule=[{"from": T0 - H, "band": None}], veto_if_band_returns=True)
+    return ("BAND_RETURN_RISK" in it_warn["flags"]) and (b_warn["r_if_band_returns"] <= 0) and (b_veto["est_daily_gp"] == 0)
 def t13():
     f = lambda i: (160_000, 100_000, 102_000, 400) if i == 29 else (104_000, 100_000, 140_000, 1) if i == 24 else (104_000, 100_000, 102_000, 400)
     return "SPIKE_ASK" in top(snaps(30, f))[0]["flags"]
@@ -73,7 +76,7 @@ def t17():
 
 NAMES = ["強化裝備 5 倍階梯", "E[r] 不超過 r_net", "epoch 剛設就生效，且樣本不足不推薦", "30 天沒人用賣價買要否決", "P_win|buy 不大於 P_rt|buy",
          "r_net<=0 時勝率為 0", "買方量遠小於單量時回測不算買滿", "量在別的價位時不採計", "日賺隨上線頻率改變", "只用同區間狀態的量",
-         "區間開著時賣價夾在上緣", "區間關著時做改回 10% 測試", "1 件高價成交不解除 SPIKE_ASK", "24h 剛好 24 根", "稅每件取整", "讀檔保留 marketValues", "報價不動時不算趨勢或波動"]
+         "區間開著時賣價夾在上緣", "區間關著時標記改回 10% 風險（選配硬否決）", "1 件高價成交不解除 SPIKE_ASK", "24h 剛好 24 根", "稅每件取整", "讀檔保留 marketValues", "報價不動時不算趨勢或波動"]
 bad = 0
 for k, name in enumerate(NAMES, 1):
     try:

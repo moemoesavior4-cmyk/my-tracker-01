@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex, nofollow" />
-<title>MWI 市場搬磚量化分析儀表板 v2.2</title>
+<title>MWI 市場搬磚量化分析儀表板 v2.3</title>
 <style>
   :root {
     --bg: #0b101b;
@@ -55,7 +55,7 @@
   .stat-card {
     background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px;
   }
-  .stat-card .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .stat-card .k { font-size: 11px; color: var(--muted); letter-spacing: .3px; }
   .stat-card .v { font-size: 16px; font-weight: 700; margin-top: 3px; font-family: var(--mono); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .stat-card .s { font-size: 11px; color: var(--muted); margin-top: 3px; }
   .progress { height: 6px; background: var(--bg3); border-radius: 99px; overflow: hidden; margin-top: 6px; }
@@ -243,14 +243,21 @@
   details.unmatched-box > summary::-webkit-details-marker { display: none; }
   details.unmatched-box[open] > summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
   .sec-divider { border: none; border-top: 1px dashed var(--border); margin: 26px 0 18px; }
+  .auto-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 9px;
+    padding: 8px 12px; margin-bottom: 10px; font-size: 12px; color: var(--muted);
+  }
+  .auto-toolbar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
-      <h1>🌌 MWI 市場搬磚量化分析儀表板 <span class="pill blue">Model v2.2</span> <span class="pill amber" id="hdrBandPill">區間載入中</span></h1>
-      <div class="sub">Opus 5.6 + Carbon 聯合審計定案｜強化 5x 階梯｜每件取整稅｜官方估值區間｜價格條件流量 Λ｜探針測 τ</div>
+      <h1>🌌 MWI 市場搬磚量化分析儀表板 <span class="pill blue">Model v2.3</span> <span class="pill amber" id="hdrBandPill">區間載入中</span></h1>
+      <div class="sub">v2.3 風險調整日賺 E[r]｜強化 5x 階梯｜每件取整稅｜現價優先看盤｜跨裝置 Gist 自動對帳＆自動測 τ</div>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
       <select id="selLang" class="has-tip" data-tip="切換全站物品名稱語言（繁體中文 / 简体中文 / English）。點選物品列自動複製名稱時也會跟著這裡選的語言！搜尋框隨時支援三語混合搜尋。" style="padding:6px 10px; font-size:12px; font-weight:600;">
@@ -294,7 +301,7 @@
 
   <div class="tabs">
     <button class="tab-btn active" data-tab="board">🏆 搬磚推薦榜</button>
-    <button class="tab-btn" data-tab="journal">📌 實戰記帳 & 探針測 τ & 出場小幫手 <span class="pill purple" id="tabOpenCnt">0</span></button>
+    <button class="tab-btn" data-tab="journal">📒 自動記帳 ＆ 持倉出場小幫手 <span class="pill purple" id="tabOpenCnt">0</span></button>
     <button class="tab-btn" data-tab="portfolio">💼 多掛單格本金配置試算</button>
   </div>
 
@@ -322,9 +329,10 @@
         </select>
       </div>
       <div class="field">
-        <label class="has-tip" data-tip="τ（唸作 tau）＝你的掛單排第一名後，平均撐幾小時會被其他玩家壓 1 檔搶走第一名。數字越小代表市場越捲。懶得實測就放「自動（預設 3h）」即可。">平均被壓單週期 τ_h <span class="tip-q">?</span></label>
+        <label class="has-tip" data-tip="τ（唸作 tau）＝你的掛單排第一名後，平均撐幾小時會被同行壓 1 檔搶走第一名。選「自動」會直接從你私人 Gist 裡的撤單重掛紀錄量出真實 τ（尚無樣本時預設 3h）。">平均被壓單週期 τ_h <span class="tip-q">?</span></label>
         <select id="selTauH">
-          <option value="auto" selected>自動（探針校準 / 預設 3h）</option>
+          <option value="auto" selected>自動（Gist 實測 / 預設 3h）</option>
+          <option value="0.5">0.5h（超捲熱門品）</option>
           <option value="1">1h（極競爭）</option>
           <option value="2">2h（偏競爭）</option>
           <option value="3">3h（預設基準）</option>
@@ -373,10 +381,10 @@
       </div>
 
       <div class="check-row">
-        <label class="has-tip" data-tip="自動濾掉：預期報酬 ≤ 0、公式推估官方恢復 ±10% 限價帶後會變虧錢、單件價格超過你設定的單格本金、或同狀態歷史資料還不滿 12 小時的標的。"><input type="checkbox" id="chkHideVeto" checked /> 隱藏否決標的（負期望值 / 改回 10% 必虧 / 超本金 / 同狀態 &lt;12h）<span class="tip-q">?</span></label>
+        <label class="has-tip" data-tip="自動濾掉：預期報酬 E[r] ≤ 0、單件價格超過你設定的單格本金、或同狀態歷史資料還不滿 12 小時的標的（關限價帶時，改回 10% 風險改以黃標提醒不再直接隱藏）。"><input type="checkbox" id="chkHideVeto" checked /> 隱藏否決標的（負期望值 / 超本金 / 同狀態 &lt;12h）<span class="tip-q">?</span></label>
         <label class="has-tip" data-tip="自動隱藏帶有紅燈警報（釣魚Bid、急跌接刀、無量死水）的高風險物品。"><input type="checkbox" id="chkHideRisk" /> 隱藏紅燈風險（釣魚 Bid / 急跌 / 死水）<span class="tip-q">?</span></label>
         <label><input type="checkbox" id="chkOnlyWatch" /> 只看自選釘選 ★</label>
-        <label class="has-tip" data-tip="開啟後，若你有在「實戰記帳」頁紀錄過真實成交或被壓單，系統會只在本機微調你的個人週轉倍率 η_user 與 τ，不會上傳公開。沒記帳時無影響。"><input type="checkbox" id="chkUsePersonal" checked /> 套用個人實戰校準（<span id="calBadge">未啟動</span>）<span class="tip-q">?</span></label>
+        <label class="has-tip" data-tip="開啟後，若已連結私人 Gist 自動記帳，系統會自動用撤單重掛紀錄實測被壓單週期 τ，並在累積滿 10 筆且跨度 ≥48h 後啟用無偏個人週轉倍率 η_user。"><input type="checkbox" id="chkUsePersonal" checked /> 套用 Gist 個人實戰校準（<span id="calBadge">未連結</span>）<span class="tip-q">?</span></label>
       </div>
     </div>
 
@@ -384,19 +392,18 @@
       <table>
         <thead>
           <tr>
-            <th data-sort="name" data-tip="物品名稱、強化等級（+1 以上適用官方 5x 價格階梯）、官方公允估值與風險警示標籤。滑鼠移到任何彩色標籤上可看詳細解釋！">物品 / 官方估值 / 標籤 <span class="tip-q">?</span></th>
-            <th data-tip="系統自動比較「壓 1 檔（搶排第一名）」與「原價排隊」哪個日賺高。數字皆為 MWI 合法整數價位，直接點價格就能一鍵複製進遊戲貼上！">建議模式 & 合法掛價 (點價複製) <span class="tip-q">?</span></th>
+            <th data-sort="name" data-tip="物品名稱、強化等級（+1 以上適用官方 5x 價格階梯）與風險警示標籤。點整列可同時複製名稱＋看詳情（含官方估值與 ±10% 參考範圍）。">物品 / 標籤 <span class="tip-q">?</span></th>
+            <th data-tip="系統自動比較「壓 1 檔（搶排第一名）」與「原價排隊」哪個風險調整日賺高。數字皆為 MWI 合法整數價位，直接點價格就能一鍵複製進遊戲貼上！">建議模式 & 合法掛價 (點價複製) <span class="tip-q">?</span></th>
             <th data-sort="r_net" data-tip="上排（扣稅淨利 r_net）：順利按建議價一買一賣，扣完每件取整 4% 稅（牛鈴 18%）後的淨利潤率。\n下排（E[r] 預期報酬）：額外把「賣不掉被迫降價砍倉」的虧損風險扣進去後的真實期望報酬。">扣稅淨利 / E[r] <span class="tip-q">?</span></th>
             <th data-sort="p_win" data-tip="綜合勝率 P(win) ＝「掛單能買到的機率 P_buy」×「買到後能獲利賣掉的機率 P_w|b」。\nN ＝ 30 天歷史回測累積的有效樣本數（樣本越多、勝率越可信）。">綜合勝率 (P_buy × P_w|b) <span class="tip-q">?</span></th>
             <th data-sort="g_24h" data-tip="Λb（買側流量）：過去歷史中，平均每小時有多少件在你的買價附近成交。\nΛa（賣側流量）：平均每小時有多少件在你的賣價附近成交。\n兩邊數字都大才代表買得進也賣得掉！">價格條件流量 Λ / 日量 <span class="tip-q">?</span></th>
             <th data-tip="依最近 7 天與 24 小時公允參考價判斷走勢：\n• 盤整（綠）：最穩最適合搬磚\n• 緩漲（藍）：買氣溫和偏強\n• 過熱（黃）：漲太急小心追高套牢\n• 緩跌（黃）：價格下滑小心套牢\n• 🚨急跌（紅）：正在崩盤別接刀！">趨勢 <span class="tip-q">?</span></th>
-            <th data-sort="est_daily_gp" data-tip="綜合單格本金、可買件數、買賣速度與你的改單頻率，預估這 1 個掛單格每天能淨賺多少 GP。\nκ（唸作 kappa）＝考慮實際賣出時價差可能被擠壓後，保守實拿的價差比例（預設約 0.7）。">預估單格日賺 <span class="tip-q">?</span></th>
-            <th data-sort="flip_score" data-tip="0～100 綜合評分，綜合考量：保守下界勝率（35%）、預估日賺效率（35%）、預期報酬 E[r]（15%）與流動性（15%）。分數越高越值得優先排單！">推薦分 <span class="tip-q">?</span></th>
-            <th>操作</th>
+            <th data-sort="est_daily_gp" data-tip="v2.3 風險調整預估日賺 ＝ 每日趟數 × 投入資金 × 期望報酬 E[r]（已把賣不掉認賠虧損扣進去，不再被高波動低勝率假價差灌水！）。">預估單格日賺 <span class="tip-q">?</span></th>
+            <th data-sort="flip_score" data-tip="0～100 綜合評分，綜合考量：保守下界勝率（35%）、風險調整日賺效率（35%）、預期報酬 E[r]（15%）與流動性（15%）。分數越高越值得優先排單！">推薦分 <span class="tip-q">?</span></th>
           </tr>
         </thead>
         <tbody id="boardBody">
-          <tr><td colspan="9" style="text-align:center; padding:32px; color:var(--muted);">正在載入市場資料...</td></tr>
+          <tr><td colspan="8" style="text-align:center; padding:32px; color:var(--muted);">正在載入市場資料...</td></tr>
         </tbody>
       </table>
       <div class="pagination">
@@ -409,9 +416,8 @@
     </div>
   </section>
 
-  <!-- TAB 2: JOURNAL & PROBE TAU & EXIT PLAYBOOK -->
+  <!-- TAB 2: CLOUD GIST AUTO-LEDGER & EXIT PLAYBOOK -->
   <section id="tab-journal" class="tab-panel">
-    <!-- CLOUD GIST CROSS-DEVICE AUTO-LEDGER -->
     <div class="gist-panel" id="gistSyncPanel">
       <div class="gist-head">
         <h3>
@@ -427,16 +433,18 @@
           <input type="text" id="inpGistId" autocomplete="off" spellcheck="false" placeholder="例: a1b2c3d4e5f6... 或 https://gist.github.com/..." />
         </div>
         <div class="field" style="flex:1 1 220px;">
-          <label class="has-tip" data-tip="僅需 Gists 讀寫權限的 GitHub Token（Fine-grained PAT 或 Classic PAT 僅勾 gist）。嚴格只存本機 localStorage，不會寫入任何公開檔案或 console。">GitHub Token（僅存本機） <span class="tip-q">?</span></label>
+          <label class="has-tip" data-tip="僅需 Gists 讀寫權限的 GitHub Token（推薦 Fine-grained PAT 僅勾 Gists Read &amp; Write）。嚴格只存本機 localStorage，不會寫入任何公開檔案或 console。">GitHub Token（僅存本機） <span class="tip-q">?</span></label>
           <input type="password" id="inpGistToken" autocomplete="off" spellcheck="false" placeholder="github_pat_... 或 ghp_..." />
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <button class="btn primary" id="btnGistConnect">🔗 連結並同步</button>
           <button class="btn" id="btnGistSyncNow">🔄 立即同步</button>
+          <button class="btn amber" id="btnGistCompact" data-tip="把舊的「0 成交撤單」壓縮清理（同時保留重掛間隔供自動算 τ），讓 Gist 保持在 60KB 以下確保 iPhone Safari 背景 keepalive 上傳不失效！">🗜️ 瘦身 Gist</button>
+          <button class="btn" id="btnExportJournal" data-tip="下載目前 Gist 帳本與自選釘選 ★ 的本機備份 JSON。">⬇️ 匯出備份</button>
           <button class="btn red" id="btnGistDisconnect">🔌 中斷連結</button>
         </div>
         <div class="check-row">
-          <label class="has-tip" data-tip="勾選後，FIFO 自動配對完成的真實搬磚紀錄會依賣單歸併並過濾 &lt;100K 零星單，以完整週期（買單建立→賣出成交）僅校準個人作息倍率 η_user；不寫入單品勝率以避免倖存者偏誤，且會自動排除與下方手動帳本重疊的紀錄。"><input type="checkbox" id="chkAutoCalib" checked /> 將自動結算搬磚納入個人週轉校準（僅校準 η_user、過濾 &lt;100K 零星單，自動去重手動紀錄）<span class="tip-q">?</span></label>
+          <label class="has-tip" data-tip="勾選後，FIFO 自動配對完成的搬磚會按件數縮放對齊預期週轉、計入超過 12h 未賣出的卡倉時間，並在累積滿 10 單且跨度 ≥48h 後才啟用無偏 η_user 校準（防止第一天只算快單灌水到 1.30x）。"><input type="checkbox" id="chkAutoCalib" checked /> 啟用無偏個人週轉校準 η_user（滿 10 單且 ≥48h 才生效，含卡倉時間校正）<span class="tip-q">?</span></label>
         </div>
       </div>
     </div>
@@ -446,11 +454,18 @@
 
       <div class="auto-sec-head">
         <h3>
-          ⚡ 自動偵測進行中掛單 ＆ 未出清持倉
+          ⚡ 合併持倉 ＆ 進行中搬磚掛單
           <span class="pill blue" id="autoOpenCnt">0</span>
-          <span class="tip-q has-tip" data-tip="即時呈現跨裝置抓到的掛單中列表，以及 FIFO 尚未賣出的買入庫存；未出清持倉會直接套用即時官方市價與「動態出場小幫手」給出不看沉沒成本的換格建議！">?</span>
+          <span class="tip-q has-tip" data-tip="同一物品的未出清買入批次與進行中掛賣單已自動合併為單一卡片！同時顯示「保本價」與「最低獲利價（+1檔）」防 0 GP 整數稅陷阱，並套用即時市價動態出場建議。">?</span>
         </h3>
-        <span class="muted" style="font-size:12px;">若是買來自用的消耗品／材料，可按卡片上的「🙈 忽略自用」，狀態會同步回 Gist 且不被腳本覆蓋</span>
+        <span class="muted" style="font-size:12px;" id="autoFilterSummary"></span>
+      </div>
+      <div class="auto-toolbar">
+        <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
+          <label class="has-tip" data-tip="自動隱藏「沒有任何買入紀錄」的純賣單（例如清倉打寶／生活技能掉落），不讓清倉賣單洗版你的搬磚持倉區！"><input type="checkbox" id="chkHideLootSells" checked /> 🧹 隱藏純打寶／清倉賣單</label>
+          <label class="has-tip" data-tip="隱藏剩餘成本不到 1M GP 且佔原買單不到 5% 的零星殘渣（仍可在下方未配對流水檢視）。"><input type="checkbox" id="chkHideDustLots" checked /> 🧽 折疊極小殘渣持倉（&lt;1M 且 &lt;5%）</label>
+        </div>
+        <button class="btn sm amber" id="btnBatchIgnoreLoot" data-tip="一次把所有「未配對打寶自賣」與「無買入紀錄的純清倉掛賣單」全部標記忽略並同步回 Gist，省去一筆筆手動點！">🙈 一鍵忽略全部打寶賣單</button>
       </div>
       <div id="autoOpenGrid" class="card-grid"></div>
 
@@ -480,8 +495,8 @@
 
       <details class="unmatched-box" id="autoUnmatchedDetails">
         <summary>
-          <span>🧾 未配對流水（純買自用 / 打寶自賣 ＆ 已忽略項目） <span class="pill amber" id="autoUnmatchedCnt">0</span></span>
-          <span class="muted" style="font-size:12px; font-weight:400;">點擊展開檢視或一鍵「忽略 / 還原」（同步至 Gist，不汙染搬磚盈虧）</span>
+          <span>🧾 未配對流水（純買自用 / 打寶自賣 / 離線結案 ＆ 已忽略項目） <span class="pill amber" id="autoUnmatchedCnt">0</span></span>
+          <span class="muted" style="font-size:12px; font-weight:400;">點擊展開檢視、修正離線成交量或一鍵「忽略 / 還原」（同步至 Gist）</span>
         </summary>
         <div class="table-wrap" style="border:none;">
           <table style="min-width:860px;">
@@ -492,53 +507,13 @@
                 <th>物品</th>
                 <th>方向 ＆ 單價 × 成交量</th>
                 <th>狀態</th>
-                <th>同步標記</th>
+                <th>同步標記 / 修正</th>
               </tr>
             </thead>
             <tbody id="autoUnmatchedBody"></tbody>
           </table>
         </div>
       </details>
-    </div>
-
-    <hr class="sec-divider" />
-
-    <div class="banner">
-      <div>
-        <strong>🔒 純本機手動帳本 & 探針測 τ（<code>localStorage</code>）</strong>：你的手動探針單與實戰紀錄<strong>絕不進公開 Repo</strong>。支援記錄「被壓單次數」自動量測真實 <strong>τ</strong>（<code>(3h×2 + 觀察時數)/(2 + 被壓次數)</code>），以及個人作息倍率 <code>η_user</code>（第 1 筆起漸進校準，下限 0.05x）。
-      </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn" id="btnExportJournal">⬇️ 匯出備份 JSON</button>
-        <button class="btn" id="btnImportJournal">⬆️ 匯入備份</button>
-        <input type="file" id="inpImportFile" accept=".json" style="display:none" />
-      </div>
-    </div>
-
-    <div class="status-bar" id="journalStats"></div>
-
-    <h3 style="margin:14px 0 8px;">📌 手動追蹤掛單 / 探針單 ＆ 動態出場小幫手</h3>
-    <div class="muted" style="font-size:12px; margin-bottom:8px;">
-      小撇步：看到自己的單被同行壓過，就順手按一下卡片上的 <strong>⚡ 被壓單 +1</strong>，累積幾筆就能量出你常搬品項的真實 τ！出場指令已改為比較「現在出清 vs 續掛期望」，不落入沉沒成本保本陷阱。
-    </div>
-    <div id="openPositionsGrid" class="card-grid"></div>
-
-    <h3 style="margin:22px 0 8px;">📜 已結案交易對帳（Predicted vs Actual）</h3>
-    <div class="table-wrap">
-      <table style="min-width:900px;">
-        <thead>
-          <tr>
-            <th>時間</th>
-            <th>物品</th>
-            <th>結果</th>
-            <th>買價 → 賣價 × 件數</th>
-            <th>實賺 GP / 實戰 ROI</th>
-            <th>模型預估 P_win / E[r]</th>
-            <th>被壓次數 / 耗時</th>
-            <th>刪除</th>
-          </tr>
-        </thead>
-        <tbody id="closedJournalBody"></tbody>
-      </table>
     </div>
   </section>
 
@@ -583,7 +558,7 @@
 
     <div class="status-bar" id="portStats"></div>
     <div class="table-wrap">
-      <table style="min-width:920px;">
+      <table style="min-width:860px;">
         <thead>
           <tr>
             <th>格位</th>
@@ -592,8 +567,7 @@
             <th>配置資金 / 購買件數</th>
             <th>綜合勝率</th>
             <th>預期報酬 E[r]</th>
-            <th>預估日賺 GP</th>
-            <th>快速建倉</th>
+            <th>預估日賺 GP (風險調整)</th>
           </tr>
         </thead>
         <tbody id="portfolioBody"></tbody>
@@ -612,7 +586,6 @@
         <div id="mSiblings" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"></div>
       </div>
       <div style="display:flex; gap:8px;">
-        <button class="btn primary" id="mTrackBtn">📌 加入建倉/探針追蹤</button>
         <button class="btn" id="mCloseBtn">✕ 關閉</button>
       </div>
     </div>
@@ -734,7 +707,7 @@
     </div>
 
     <div class="gloss-sec">
-      <h3>⚓ 賢者之石轉化接盤價（純唯讀提示，不干擾 v2.2 分數）</h3>
+      <h3>⚓ 賢者之石轉化接盤價（純唯讀提示，不干擾 v2.3 分數）</h3>
       <div class="gloss-grid">
         <div class="gloss-item">
           <div class="gt"><span class="flag-tag flag-purple">⚓賢石接盤</span> 高價 +0 裝備硬地板</div>
@@ -767,8 +740,12 @@
           <div class="gd"><strong>login_h</strong>＝你幾小時看一次遊戲改單。<br><strong>τ（tau）</strong>＝掛第一名平均幾小時會被同行壓 1 檔（預設 3h）。<br><strong>φ（phi）</strong>＝綜合兩者算出你能穩坐第一名的時間比例。</div>
         </div>
         <div class="gloss-item">
-          <div class="gt">小額探針單 ＆ 個人作息倍率（η_user）</div>
-          <div class="gd"><strong>完全選配！</strong>懶得記帳直接忽略即可。如果未來實戰有記帳或按「⚡被壓單 +1」，系統會只在本機（不公開）自動校準你自己的真實 τ 與週轉速度 η_user。</div>
+          <div class="gt"><span class="flag-tag flag-amber">⚠️若開10%恐卡價</span> / <span class="flag-tag flag-cyan">🔒觸限價帶</span></div>
+          <div class="gd"><strong>⚠️若開10%恐卡價</strong>：限價帶關閉期間的提醒標籤（不再直接隱藏標的），提醒你目前賣價高過滯後的官方估值 +10%，若官方突然恢復限價帶可能卡價。<br><strong>🔒觸限價帶</strong>：限價帶開啟時，建議掛價已自動夾在官方 ±10% 合法範圍內。</div>
+        </div>
+        <div class="gloss-item">
+          <div class="gt">Gist 自動測 τ ＆ 無偏週轉倍率（η_user）</div>
+          <div class="gd">連結私人 Gist 後，系統會自動從同品撤單重掛間隔量出真實被壓單週期 <strong>τ</strong>；<strong>η_user</strong> 則在累積滿 10 筆搬磚且跨度 ≥48h 後才生效（並納入未出清卡倉時間避免灌水）。</div>
         </div>
         <div class="gloss-item">
           <div class="gt">同狀態資料進度 / 漏抓期數</div>
@@ -804,12 +781,19 @@
   const OFFICIAL_API_URL = 'https://www.milkywayidle.com/game_data/marketplace.json';
   const OFFICIAL_MV_URL = 'https://www.milkywayidle.com/game_data/market_values.json';
   const LS_WATCH = 'mwi_flip_watchlist_v21';
-  const LS_JOURNAL = 'mwi_flip_journal_v21';
+  const LS_PREFS = 'mwi_flip_prefs_v23';
   const LS_LANG = 'mwi_flip_item_lang_v1';
   const LS_GIST_CFG = 'mwi_flip_gist_cfg_v1';
   const LS_GIST_LEDGER = 'mwi_flip_gist_ledger_v1';
-  const GIST_SCHEMA = 'mwi_flip_ledger_v1';
+  const GIST_SCHEMA = 'mwi_flip_ledger_v2';
+  const GIST_LEGACY_SCHEMA = 'mwi_flip_ledger_v1';
   const GIST_FILENAME = 'mwi_flip_ledger.json';
+  const MAX_REPRICE_SAMPLES = 150;
+  const MAX_PRUNED_IDS = 250;
+  const PRUNE_AGE_NORMAL_MS = 6 * 3600 * 1000;
+  const PRUNE_AGE_PRESSURE_MS = 30 * 60 * 1000;
+  const PRUNE_AGE_AGGRESSIVE_MS = 5 * 60 * 1000;
+  const LEDGER_PRESSURE_BYTES = 45000;
   const SPECIAL_TAX_HRIDS = { '/items/cowbell': 0.18, '/items/bag_of_10_cowbells': 0.18 };
   function getTaxRateForHrid(hrid) { return SPECIAL_TAX_HRIDS[hrid] ?? 0.04; }
   const LOCALE_ITEMS = (window.MWI_OFFICIAL_LOCALE && window.MWI_OFFICIAL_LOCALE.items) || {};
@@ -856,7 +840,9 @@
     REGIME_SHOCK:         { label: '⚡結構劇變', cls: 'flag-cyan',  tip: '結構劇變：價格或成交量突然異變（常見於改版／活動），模型已自動縮短記憶半衰期，改看最新行情。' },
     PATCH_SHIELD_SKIP:    { label: '🛡護盾暫避', cls: 'flag-amber', tip: '護盾暫避：規則變動 48 小時內的冷門裝備，風險過高暫時跳過不推。' },
     ANCHOR_DRIVER_DROP:   { label: '🚨賢石下跌', cls: 'flag-red',   tip: '領先預警：賢者之石近 24h 已下跌 ≥4%，但此裝備目前賣價還沒跟跌，慎防補跌接刀！' },
-    ANCHOR_UNDERVALUED:   { label: '💎低於賢石底', cls: 'flag-green', tip: '潛在低估：目前市場賣價（Ask）低於賢石保守接盤價，煉金師接盤意願極高。' }
+    ANCHOR_UNDERVALUED:   { label: '💎低於賢石底', cls: 'flag-green', tip: '潛在低估：目前市場賣價（Ask）低於賢石保守接盤價，煉金師接盤意願極高。' },
+    BAND_CLAMPED:         { label: '🔒觸限價帶', cls: 'flag-cyan',  tip: '限價帶開啟中：此標的建議買價或賣價已觸及官方估值 ±10% 合法邊界，系統已自動夾在合法範圍內。' },
+    BAND_RETURN_RISK:     { label: '⚠️若開10%恐卡價', cls: 'flag-amber', tip: '目前無限價帶可照常搬磚；但因現價高過滯後的官方估值，若官方突然恢復 ±10% 限價帶，此價位將無法獲利賣出，建議控制倉位快進快出。' }
   };
 
   // --- Exact MWI Tick Ladder (+0: 1x, +1..+20: 5x) & Per-Unit Floor Tax ---
@@ -911,6 +897,17 @@
     return v >= x ? v : stepUp1(v, enh);
   }
   function netSale(a, tax) { return Math.floor(a * (1 - tax) + 1e-9); }
+  function minProfitableSell(b, tax, enh = 0) {
+    const bp = Math.max(1, Math.floor(b));
+    let a = alignTickCeil(bp / (1 - tax), enh);
+    while (netSale(a, tax) <= bp) a = stepUp1(a, enh);
+    return a;
+  }
+  function utf8ByteLength(str) {
+    if (!str) return 0;
+    if (typeof TextEncoder === 'function') return new TextEncoder().encode(str).length;
+    try { return unescape(encodeURIComponent(str)).length; } catch { return str.length * 3; }
+  }
   function frontShare(tauH, loginH) {
     const x = Math.max(0.05, loginH) / Math.max(0.05, tauH);
     return (1 - Math.exp(-x)) / x;
@@ -993,6 +990,8 @@
   // --- State ---
   let cloudMeta = null;
   let rawItems = [];
+  let enhLoaded = false;
+  let enhLoadingPromise = null;
   let liveOverlayTs = null;
   let liveMarketMap = null;
   let liveValuesMap = null;
@@ -1004,12 +1003,61 @@
   let modalRangeHours = 720;
 
   let watchlist = new Set(JSON.parse(localStorage.getItem(LS_WATCH) || '[]'));
-  let journal = JSON.parse(localStorage.getItem(LS_JOURNAL) || '[]');
   function saveWatchlist() { localStorage.setItem(LS_WATCH, JSON.stringify([...watchlist])); }
-  function saveJournal() { localStorage.setItem(LS_JOURNAL, JSON.stringify(journal)); }
+
+  function loadUiPrefs() {
+    try {
+      const p = JSON.parse(localStorage.getItem(LS_PREFS) || '{}');
+      if (!p || typeof p !== 'object') return;
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (!el || v === undefined || v === null) return;
+        const s = String(v);
+        if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === s)) return;
+        el.value = s;
+      };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el && typeof v === 'boolean') el.checked = v; };
+      setVal('inpBudget', p.budget);
+      setVal('selLoginH', p.loginH);
+      setVal('selTauH', p.tauH);
+      setVal('selMinTurnover', p.minTurn);
+      setVal('selEnh', p.enh);
+      setVal('inpTotalCap', p.totalCap);
+      setVal('inpSlots', p.slots);
+      setVal('selMaxShare', p.maxShare);
+      setVal('selMaxPoolShare', p.maxPoolShare);
+      setVal('selPortEnh', p.portEnh);
+      setChk('chkUsePersonal', p.usePersonal);
+      setChk('chkAutoCalib', p.autoCalib);
+      setChk('chkHideLootSells', p.hideLootSells);
+      setChk('chkHideDustLots', p.hideDustLots);
+    } catch {}
+  }
+  function saveUiPrefs() {
+    try {
+      const val = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
+      const chk = (id) => { const el = document.getElementById(id); return el ? el.checked : undefined; };
+      localStorage.setItem(LS_PREFS, JSON.stringify({
+        budget: val('inpBudget'),
+        loginH: val('selLoginH'),
+        tauH: val('selTauH'),
+        minTurn: val('selMinTurnover'),
+        enh: val('selEnh'),
+        totalCap: val('inpTotalCap'),
+        slots: val('inpSlots'),
+        maxShare: val('selMaxShare'),
+        maxPoolShare: val('selMaxPoolShare'),
+        portEnh: val('selPortEnh'),
+        usePersonal: chk('chkUsePersonal'),
+        autoCalib: chk('chkAutoCalib'),
+        hideLootSells: chk('chkHideLootSells'),
+        hideDustLots: chk('chkHideDustLots')
+      }));
+    } catch {}
+  }
 
   // =========================================================================
-  // Cloud Gist CRDT Engine & FIFO Auto-Settlement (matches userscript v1)
+  // Cloud Gist CRDT Engine & FIFO Auto-Settlement (matches userscript v1.2)
   // =========================================================================
   function sanitizeGistId(input) {
     const s = String(input || '').trim();
@@ -1023,7 +1071,10 @@
     return String(input || '').trim().replace(/^(?:Bearer|token)\s+/i, '').trim();
   }
   function createEmptyLedger() {
-    return { schema: GIST_SCHEMA, updatedAt: 0, characters: {}, orders: {}, ignoredIds: {} };
+    return { schema: GIST_SCHEMA, updatedAt: 0, prunedBeforeTs: 0, prunedIds: {}, characters: {}, orders: {}, ignoredIds: {}, overrides: {}, repriceSamples: [] };
+  }
+  function cmpStr(a, b) {
+    return a < b ? -1 : (a > b ? 1 : 0);
   }
   function parseTsMs(val, fallbackMs) {
     if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
@@ -1180,10 +1231,109 @@
     if (a.updatedAt > b.updatedAt) return a;
     return { ignored: a.ignored || b.ignored, updatedAt: a.updatedAt };
   }
+  function normalizeOverrideEntry(v) {
+    if (!v || typeof v !== 'object') return null;
+    const filledQty = toNonNegInt(v.filledQty, -1);
+    if (filledQty < 0) return null;
+    return { filledQty, updatedAt: parseTsMs(v.updatedAt, 0) };
+  }
+  function mergeOverrideEntry(aRaw, bRaw) {
+    const a = normalizeOverrideEntry(aRaw);
+    const b = normalizeOverrideEntry(bRaw);
+    if (!a) return b;
+    if (!b) return a;
+    if (b.updatedAt > a.updatedAt) return b;
+    if (a.updatedAt > b.updatedAt) return a;
+    return { filledQty: Math.max(a.filledQty, b.filledQty), updatedAt: a.updatedAt };
+  }
+  function normalizeRepriceSamples(list) {
+    if (!Array.isArray(list) || !list.length) return [];
+    const byId = new Map();
+    for (const s of list) {
+      if (!s || typeof s !== 'object') continue;
+      const id = String(s.id || '').trim();
+      const ts = parseTsMs(s.ts, 0);
+      const lifeSec = toNonNegInt(s.lifeSec, 0);
+      const itemHrid = String(s.itemHrid || '').trim();
+      if (!id || ts <= 0 || lifeSec < 120 || lifeSec > 86400 || !itemHrid) continue;
+      const cand = {
+        id, ts, lifeSec, isSell: Boolean(s.isSell), itemHrid,
+        enh: Math.max(0, Math.min(20, toNonNegInt(s.enh, 0)))
+      };
+      const prev = byId.get(id);
+      if (!prev || cand.ts < prev.ts || (cand.ts === prev.ts && cand.lifeSec < prev.lifeSec)) byId.set(id, cand);
+    }
+    return Array.from(byId.values())
+      .sort((a, b) => (b.ts - a.ts) || cmpStr(b.id, a.id))
+      .slice(0, MAX_REPRICE_SAMPLES);
+  }
+  function normalizePrunedIds(rawMap) {
+    if (!rawMap || typeof rawMap !== 'object') return {};
+    const entries = [];
+    for (const [oid, tsVal] of Object.entries(rawMap)) {
+      const id = String(oid || '').trim();
+      const tsSec = Math.floor(parseTsMs(tsVal, 0) / 1000);
+      if (id && tsSec > 0) entries.push([id, tsSec]);
+    }
+    entries.sort((a, b) => (b[1] - a[1]) || cmpStr(b[0], a[0]));
+    const out = {};
+    for (const [id, tsSec] of entries.slice(0, MAX_PRUNED_IDS)) out[id] = tsSec;
+    return out;
+  }
+  function mergePrunedIds(aMap, bMap) {
+    const merged = {};
+    for (const src of [aMap, bMap]) {
+      if (!src || typeof src !== 'object') continue;
+      for (const [oid, tsVal] of Object.entries(src)) {
+        const id = String(oid || '').trim();
+        const tsSec = Math.floor(parseTsMs(tsVal, 0) / 1000);
+        if (!id || tsSec <= 0) continue;
+        if (!merged[id] || tsSec > merged[id]) merged[id] = tsSec;
+      }
+    }
+    return normalizePrunedIds(merged);
+  }
+  function extractRepriceSamplesFromOrders(ordersObj) {
+    const byGroup = new Map();
+    for (const o of Object.values(ordersObj || {})) {
+      if (!o || !o.itemHrid || o.createdAt <= 0) continue;
+      const gk = `${o.charId || '_'}|${o.itemHrid}#${o.enh || 0}|${o.isSell ? 1 : 0}`;
+      if (!byGroup.has(gk)) byGroup.set(gk, []);
+      byGroup.get(gk).push(o);
+    }
+    const samples = [];
+    for (const arr of byGroup.values()) {
+      arr.sort((a, b) => (a.createdAt - b.createdAt) || cmpStr(a.id, b.id));
+      for (let i = 1; i < arr.length; i++) {
+        const prev = arr[i - 1], curr = arr[i];
+        if (!prev.cancelled || prev.lastUpdatedAt <= 0 || prev.price === curr.price) continue;
+        const gapMs = curr.createdAt - prev.lastUpdatedAt;
+        if (gapMs < -15000 || gapMs > 300000) continue;
+        const lifeSec = Math.round((prev.lastUpdatedAt - prev.createdAt) / 1000);
+        if (lifeSec >= 120 && lifeSec <= 86400) {
+          samples.push({ id: prev.id, ts: prev.lastUpdatedAt, lifeSec, isSell: Boolean(prev.isSell), itemHrid: prev.itemHrid, enh: prev.enh || 0 });
+        }
+      }
+    }
+    return samples;
+  }
+  function shouldPruneZeroCancel(o, prunedBeforeTs, prunedIds) {
+    if (toNonNegInt(o.filledQty, 0) !== 0) return false;
+    if (prunedIds && prunedIds[o.id]) return true;
+    return (
+      prunedBeforeTs > 0 &&
+      Boolean(o.terminal) &&
+      Boolean(o.cancelled) &&
+      o.lastUpdatedAt > 0 &&
+      o.lastUpdatedAt < prunedBeforeTs
+    );
+  }
   function normalizeLedger(raw) {
     const out = createEmptyLedger();
     if (!raw || typeof raw !== 'object') return out;
     out.updatedAt = parseTsMs(raw.updatedAt, 0);
+    out.prunedBeforeTs = parseTsMs(raw.prunedBeforeTs, 0);
+    out.prunedIds = normalizePrunedIds(raw.prunedIds);
     if (raw.characters && typeof raw.characters === 'object') {
       for (const [cid, c] of Object.entries(raw.characters)) {
         if (!c || typeof c !== 'object') continue;
@@ -1194,7 +1344,7 @@
     if (raw.orders && typeof raw.orders === 'object') {
       for (const [oid, o] of Object.entries(raw.orders)) {
         const norm = normalizeOrder({ ...o, id: o && o.id ? o.id : oid });
-        if (norm) out.orders[norm.id] = norm;
+        if (norm && !shouldPruneZeroCancel(norm, out.prunedBeforeTs, out.prunedIds)) out.orders[norm.id] = norm;
       }
     }
     if (raw.ignoredIds && typeof raw.ignoredIds === 'object') {
@@ -1203,6 +1353,13 @@
         if (norm) out.ignoredIds[String(oid)] = norm;
       }
     }
+    if (raw.overrides && typeof raw.overrides === 'object') {
+      for (const [oid, v] of Object.entries(raw.overrides)) {
+        const norm = normalizeOverrideEntry(v);
+        if (norm) out.overrides[String(oid)] = norm;
+      }
+    }
+    out.repriceSamples = normalizeRepriceSamples(raw.repriceSamples);
     return out;
   }
   function mergeLedgers(aRaw, bRaw) {
@@ -1210,6 +1367,8 @@
     const b = normalizeLedger(bRaw);
     const m = createEmptyLedger();
     m.updatedAt = Math.max(a.updatedAt, b.updatedAt);
+    m.prunedBeforeTs = Math.max(a.prunedBeforeTs, b.prunedBeforeTs);
+    m.prunedIds = mergePrunedIds(a.prunedIds, b.prunedIds);
     for (const cid of new Set([...Object.keys(a.characters), ...Object.keys(b.characters)])) {
       const ca = a.characters[cid], cb = b.characters[cid];
       if (!ca) m.characters[cid] = { ...cb };
@@ -1220,22 +1379,72 @@
       }
     }
     for (const oid of new Set([...Object.keys(a.orders), ...Object.keys(b.orders)])) {
-      m.orders[oid] = mergeOrders(a.orders[oid], b.orders[oid]);
+      const mo = mergeOrders(a.orders[oid], b.orders[oid]);
+      if (mo && !shouldPruneZeroCancel(mo, m.prunedBeforeTs, m.prunedIds)) m.orders[oid] = mo;
     }
     for (const oid of new Set([...Object.keys(a.ignoredIds), ...Object.keys(b.ignoredIds)])) {
       m.ignoredIds[oid] = mergeIgnoredEntry(a.ignoredIds[oid], b.ignoredIds[oid]);
     }
+    for (const oid of new Set([...Object.keys(a.overrides), ...Object.keys(b.overrides)])) {
+      m.overrides[oid] = mergeOverrideEntry(a.overrides[oid], b.overrides[oid]);
+    }
+    m.repriceSamples = normalizeRepriceSamples([...a.repriceSamples, ...b.repriceSamples]);
     return m;
+  }
+  function compactLedger(ledgerRaw, nowMs, forceAggressive = false) {
+    const l = normalizeLedger(ledgerRaw);
+    const estBytes = utf8ByteLength(JSON.stringify(l));
+    const maxAgeMs = forceAggressive
+      ? PRUNE_AGE_AGGRESSIVE_MS
+      : (estBytes > LEDGER_PRESSURE_BYTES ? PRUNE_AGE_PRESSURE_MS : PRUNE_AGE_NORMAL_MS);
+    const cutoff = nowMs - maxAgeMs;
+
+    let maxPrunedTs = 0;
+    const toPrune = [];
+    for (const o of Object.values(l.orders)) {
+      if (o.terminal && o.cancelled && o.filledQty === 0 && o.lastUpdatedAt > 0 && o.lastUpdatedAt < cutoff) {
+        toPrune.push(o);
+        if (o.lastUpdatedAt > maxPrunedTs) maxPrunedTs = o.lastUpdatedAt;
+      }
+    }
+    if (!toPrune.length) return l;
+
+    const extracted = extractRepriceSamplesFromOrders(l.orders);
+    l.repriceSamples = normalizeRepriceSamples([...l.repriceSamples, ...extracted]);
+    const nextPrunedIds = { ...l.prunedIds };
+    for (const o of toPrune) nextPrunedIds[o.id] = Math.floor(o.lastUpdatedAt / 1000);
+    l.prunedIds = normalizePrunedIds(nextPrunedIds);
+    l.prunedBeforeTs = Math.max(l.prunedBeforeTs, maxPrunedTs + 1);
+    for (const [oid, o] of Object.entries(l.orders)) {
+      if (shouldPruneZeroCancel(o, l.prunedBeforeTs, l.prunedIds)) delete l.orders[oid];
+    }
+    return l;
   }
   function canonicalSemanticKey(ledgerRaw) {
     const l = normalizeLedger(ledgerRaw);
     const sortObj = (o) => { const r = {}; for (const k of Object.keys(o).sort()) r[k] = o[k]; return r; };
-    return JSON.stringify({ schema: l.schema, characters: sortObj(l.characters), orders: sortObj(l.orders), ignoredIds: sortObj(l.ignoredIds) });
+    return JSON.stringify({
+      schema: l.schema,
+      prunedBeforeTs: l.prunedBeforeTs,
+      prunedIds: sortObj(l.prunedIds),
+      characters: sortObj(l.characters),
+      orders: sortObj(l.orders),
+      ignoredIds: sortObj(l.ignoredIds),
+      overrides: sortObj(l.overrides),
+      repriceSamples: l.repriceSamples
+    });
   }
   function isOrderIgnored(ledgerObj, orderId) {
     const e = ledgerObj && ledgerObj.ignoredIds ? ledgerObj.ignoredIds[String(orderId)] : null;
     if (!e) return false;
     return typeof e === 'boolean' ? e : Boolean(e.ignored);
+  }
+  function getEffectiveOrderFilled(ledgerObj, order) {
+    const ov = ledgerObj && ledgerObj.overrides ? ledgerObj.overrides[String(order.id)] : null;
+    if (ov && Number.isFinite(ov.filledQty) && ov.filledQty >= 0) {
+      return { qty: Math.floor(ov.filledQty), overridden: true };
+    }
+    return { qty: order.filledQty, overridden: false };
   }
 
   let gistCfg = (() => {
@@ -1253,6 +1462,7 @@
   let gistLastError = '';
   let gistSyncInFlight = false;
   let gistResyncQueued = false;
+  let gistQueuedReason = 'queued';
   let gistCfgEpoch = 0;
   let gistToggleTimer = null;
   let autoFifoCache = null;
@@ -1269,38 +1479,48 @@
     const allOrders = Object.values(l.orders);
     const activeOrders = [];
     const ignoredOrders = [];
+    const closedAbsentOrders = [];
+    const effOrderById = new Map();
     const eventsByBucket = new Map();
     const soldBuckets = new Set();
+    const everBoughtBuckets = new Set();
 
     for (const o of allOrders) {
       const key = `${o.itemHrid}#${o.enh}`;
       const bucketKey = `${o.charId || '_'}|${key}`;
+      const eff = getEffectiveOrderFilled(l, o);
+      const effOrder = { ...o, filledQty: eff.qty, overridden: eff.overridden, key, bucketKey, isClosedAbsent: String(o.status || '').includes('closed_absent') };
+      effOrderById.set(effOrder.id, effOrder);
       if (isOrderIgnored(l, o.id)) {
-        ignoredOrders.push({ ...o, key, bucketKey });
+        ignoredOrders.push(effOrder);
         continue;
       }
-      if (!o.terminal) activeOrders.push({ ...o, key, bucketKey });
-      if (o.isSell && (o.filledQty > 0 || !o.terminal)) soldBuckets.add(bucketKey);
+      if (effOrder.isClosedAbsent || effOrder.overridden) closedAbsentOrders.push(effOrder);
+      if (!effOrder.terminal) activeOrders.push(effOrder);
+      if (!effOrder.isSell && (effOrder.filledQty > 0 || !effOrder.terminal)) everBoughtBuckets.add(bucketKey);
+      if (effOrder.isSell && (effOrder.filledQty > 0 || !effOrder.terminal)) soldBuckets.add(bucketKey);
 
-      if (o.filledQty > 0) {
-        const fills = normalizeFills(o.fills, o.filledQty, o.lastFilledAt || o.lastUpdatedAt || o.createdAt);
+      if (effOrder.filledQty > 0) {
+        const rawFills = normalizeFills(effOrder.fills, effOrder.filledQty, effOrder.lastFilledAt || effOrder.lastUpdatedAt || effOrder.createdAt);
         let prevQ = 0;
         const chunks = [];
-        for (const f of fills) {
-          const dq = f.qty - prevQ;
+        for (const f of rawFills) {
+          const cappedQ = Math.min(f.qty, effOrder.filledQty);
+          const dq = cappedQ - prevQ;
           if (dq > 0) chunks.push({ qty: dq, ts: f.ts });
-          prevQ = f.qty;
+          prevQ = Math.max(prevQ, cappedQ);
+          if (prevQ >= effOrder.filledQty) break;
         }
-        if (prevQ < o.filledQty) {
-          chunks.push({ qty: o.filledQty - prevQ, ts: o.lastFilledAt || o.lastUpdatedAt || o.createdAt });
+        if (prevQ < effOrder.filledQty) {
+          chunks.push({ qty: effOrder.filledQty - prevQ, ts: effOrder.lastFilledAt || effOrder.lastUpdatedAt || effOrder.createdAt });
         }
         if (!eventsByBucket.has(bucketKey)) eventsByBucket.set(bucketKey, []);
         const arr = eventsByBucket.get(bucketKey);
         for (const ch of chunks) {
           arr.push({
-            orderId: o.id, charId: o.charId || '', itemHrid: o.itemHrid, enh: o.enh, key, bucketKey,
-            isSell: o.isSell, price: o.price, qty: ch.qty, ts: ch.ts,
-            createdAt: o.createdAt, order: o
+            orderId: effOrder.id, charId: effOrder.charId || '', itemHrid: effOrder.itemHrid, enh: effOrder.enh, key, bucketKey,
+            isSell: effOrder.isSell, price: effOrder.price, qty: ch.qty, ts: ch.ts,
+            createdAt: effOrder.createdAt, order: effOrder
           });
         }
       }
@@ -1439,6 +1659,9 @@
       matchedFlips,
       unmatchedSells: mergedUnmatchedSells,
       ignoredOrders,
+      closedAbsentOrders: closedAbsentOrders.sort((a, b) => b.lastUpdatedAt - a.lastUpdatedAt),
+      effOrderById,
+      everBoughtBuckets,
       summary: {
         totalProfitGP,
         totalCostGP,
@@ -1462,6 +1685,7 @@
     }
     if (gistSyncInFlight) {
       gistResyncQueued = true;
+      if (reason === 'compact' || reason === 'manual' || reason === 'connect') gistQueuedReason = reason;
       return false;
     }
     const myEpoch = gistCfgEpoch;
@@ -1494,6 +1718,7 @@
       let remoteLedger = createEmptyLedger();
       let remoteHadFile = false;
 
+      let remoteSchemaWasLegacy = false;
       if (fileEntry) {
         let contentStr = typeof fileEntry.content === 'string' ? fileEntry.content : '';
         if (fileEntry.truncated) {
@@ -1523,7 +1748,8 @@
           }
           if (Object.keys(parsed).length === 0) {
             remoteHadFile = false;
-          } else if (parsed.schema === GIST_SCHEMA) {
+          } else if (parsed.schema === GIST_SCHEMA || parsed.schema === GIST_LEGACY_SCHEMA) {
+            remoteSchemaWasLegacy = (parsed.schema === GIST_LEGACY_SCHEMA);
             remoteLedger = normalizeLedger(parsed);
             remoteHadFile = true;
           } else {
@@ -1532,11 +1758,13 @@
         }
       }
 
-      const merged = mergeLedgers(remoteLedger, gistLedger);
+      const mergedRaw = mergeLedgers(remoteLedger, gistLedger);
+      const merged = compactLedger(mergedRaw, Date.now(), reason === 'compact');
       const differsFromRemote = canonicalSemanticKey(remoteLedger) !== canonicalSemanticKey(merged);
-      const hasLocalContent = Object.keys(gistLedger.orders).length > 0 || Object.keys(gistLedger.ignoredIds).length > 0;
+      const hasLocalContent = Object.keys(gistLedger.orders).length > 0 || Object.keys(gistLedger.ignoredIds).length > 0 || Object.keys(gistLedger.overrides).length > 0;
       const shouldPatch = allowPatch && (
         (reason === 'connect' && !remoteHadFile) ||
+        remoteSchemaWasLegacy ||
         (remoteHadFile && differsFromRemote) ||
         (!remoteHadFile && hasLocalContent)
       );
@@ -1560,8 +1788,11 @@
       gistLastSyncMs = Date.now();
       gistLastError = '';
       recomputeAllClient();
-      if (reason === 'connect' || reason === 'manual') {
-        showToast(`✅ 已與私人 Gist 同步（追蹤 ${Object.keys(gistLedger.orders).length} 筆掛單）`);
+      if (reason === 'connect' || reason === 'manual' || reason === 'compact') {
+        const kb = (utf8ByteLength(JSON.stringify(gistLedger)) / 1024).toFixed(1);
+        showToast(reason === 'compact'
+          ? `🗜️ Gist 瘦身完成！（目前 ${kb} KB，追蹤 ${Object.keys(gistLedger.orders).length} 筆掛單）`
+          : `✅ 已與私人 Gist 同步（追蹤 ${Object.keys(gistLedger.orders).length} 筆掛單，${kb} KB）`);
       }
       return true;
     } catch (err) {
@@ -1576,69 +1807,105 @@
     } finally {
       gistSyncInFlight = false;
       if (gistResyncQueued && gistCfg.gistId && gistCfg.token) {
+        const nextReason = myEpoch === gistCfgEpoch ? gistQueuedReason : 'epoch_handoff';
         gistResyncQueued = false;
-        setTimeout(() => syncGistLedger(myEpoch === gistCfgEpoch ? 'queued' : 'epoch_handoff', true), 250);
+        gistQueuedReason = 'queued';
+        setTimeout(() => syncGistLedger(nextReason, true), 250);
       }
     }
   }
 
-  function setGistOrderIgnored(orderId, ignored) {
-    const id = String(orderId || '');
-    if (!id) return;
-    gistLedger.ignoredIds[id] = { ignored: Boolean(ignored), updatedAt: Date.now() };
-    gistLedger.updatedAt = Date.now();
+  function setGistOrderIgnored(orderIds, ignored, customToast = '') {
+    const ids = (Array.isArray(orderIds) ? orderIds : [orderIds]).map(x => String(x || '')).filter(Boolean);
+    if (!ids.length) return;
+    const nowMs = Date.now();
+    for (const id of ids) {
+      gistLedger.ignoredIds[id] = { ignored: Boolean(ignored), updatedAt: nowMs };
+    }
+    gistLedger.updatedAt = nowMs;
     saveGistLedger();
     recomputeAllClient();
-    showToast(ignored ? '已標記忽略自用（同步至 Gist 中...）' : '已還原為搬磚計入（同步至 Gist 中...）');
+    showToast(customToast || (ignored
+      ? `已標記忽略 ${ids.length > 1 ? ids.length + ' 筆' : ''}自用（同步至 Gist 中...）`
+      : '已還原為搬磚計入（同步至 Gist 中...）'));
     if (gistCfg.gistId && gistCfg.token) {
       clearTimeout(gistToggleTimer);
       gistToggleTimer = setTimeout(() => syncGistLedger('toggle_ignore', true), 500);
     }
   }
 
-  // --- Personal Calibration v2.2 (Opus P1: eta_user from trade #1 down to 0.05x + probe tau + unbiased auto-FIFO eta_user) ---
+  function promptOverrideOrderFilled(orderId) {
+    const id = String(orderId || '');
+    const o = gistLedger && gistLedger.orders ? gistLedger.orders[id] : null;
+    if (!o) return;
+    const eff = getEffectiveOrderFilled(gistLedger, o);
+    const dispName = locItemName(o.itemHrid, o.itemHrid.replace(/^\/items\//, ''));
+    const rawAns = prompt(
+      `修正離線結案掛單「${dispName}」(#${id}) 的實際成交件數（原追蹤 ${o.filledQty}/${o.orderQty}，輸入 0～${o.orderQty}）：`,
+      String(eff.qty)
+    );
+    if (rawAns === null) return;
+    const val = Math.floor(Number(String(rawAns).trim()));
+    if (!Number.isFinite(val) || val < 0 || val > Math.max(o.orderQty, o.filledQty) * 2) {
+      showToast('⚠️ 請輸入有效的非負整數件數');
+      return;
+    }
+    const nowMs = Date.now();
+    gistLedger.overrides[id] = { filledQty: val, updatedAt: nowMs };
+    gistLedger.updatedAt = nowMs;
+    saveGistLedger();
+    recomputeAllClient();
+    showToast(`已修正 #${id} 實際成交量為 ${val} 件（同步至 Gist 中...）`);
+    if (gistCfg.gistId && gistCfg.token) {
+      clearTimeout(gistToggleTimer);
+      gistToggleTimer = setTimeout(() => syncGistLedger('override_filled', true), 500);
+    }
+  }
+
+  // Automatic real undercut interval (tau) from Gist cancel->relist history
+  function computeAutoTauFromLedger(ledgerObj) {
+    const l = normalizeLedger(ledgerObj);
+    const liveExtracted = extractRepriceSamplesFromOrders(l.orders);
+    const allSamples = normalizeRepriceSamples([...(l.repriceSamples || []), ...liveExtracted]);
+    if (!allSamples.length) {
+      return { tauMeasured: 3.0, sampleCount: 0, medianMin: null };
+    }
+    const secs = allSamples.map(s => s.lifeSec).sort((a, b) => a - b);
+    const mid = Math.floor(secs.length / 2);
+    const medianSec = secs.length % 2 ? secs[mid] : 0.5 * (secs[mid - 1] + secs[mid]);
+    // Winsorize individual reprice intervals at 6h so overnight stale cancels don't distort active competition tau
+    let sumH = 0;
+    for (const s of allSamples) sumH += Math.min(6.0, s.lifeSec / 3600);
+    const tauMeasured = clamp((3.0 * 3 + sumH) / (3 + allSamples.length), 0.25, 12.0);
+    return {
+      tauMeasured,
+      sampleCount: allSamples.length,
+      medianMin: medianSec / 60
+    };
+  }
+
+  // --- Personal Calibration v2.3 (100% Gist-driven: auto-tau + unbiased quantity-scaled & right-censored eta_user) ---
   function computePersonalCalibration() {
-    const nowSec = Date.now() / 1000;
-    const closed = journal.filter(j => j.status !== 'open');
-    const filledClosed = closed.filter(j => j.status === 'win' || j.status === 'loss');
-
-    let actualTurnsSum = 0, predTurnsSum = 0;
-    let filledCount = filledClosed.length;
-    for (const tr of filledClosed) {
-      const hrs = Math.max(0.5, ((tr.closed_at || nowSec) - tr.created_at) / 3600);
-      actualTurnsSum += Math.min(4.0, 24 / hrs);
-      predTurnsSum += Math.max(0.1, tr.pred_turns || 0.8);
-    }
-
-    // Item-specific pseudo-observations (7-day half-life, manual journal only to avoid auto-FIFO survivorship bias)
-    const perItem = new Map();
-    for (const tr of closed) {
-      const ageH = Math.max(0, (nowSec - (tr.closed_at || tr.created_at)) / 3600);
-      if (ageH > 30 * 24) continue;
-      const w = 2.0 * Math.pow(0.5, ageH / 168);
-      let acc = perItem.get(tr.key);
-      if (!acc) { acc = { wTotal: 0, wBuy: 0, wRt: 0 }; perItem.set(tr.key, acc); }
-      acc.wTotal += w;
-      if (tr.status === 'win' || tr.status === 'loss') {
-        acc.wBuy += w;
-        if (tr.realized_roi > 0) acc.wRt += w;
-      }
-    }
-
-    // Optionally feed deduplicated FIFO auto-matched flips into etaUser ONLY (aggregated per sellOrderId, full cycle, >= 100K GP)
     autoFifoCache = computeFifoSettlement(gistLedger);
+    const tauInfo = computeAutoTauFromLedger(gistLedger);
     const chkAutoCalibEl = document.getElementById('chkAutoCalib');
     const useAutoCalib = !chkAutoCalibEl || chkAutoCalibEl.checked;
+
+    let actualTurnsSum = 0, predTurnsSum = 0;
     let autoCalibCount = 0;
-    if (useAutoCalib && autoFifoCache.matchedFlips.length > 0) {
+    let minTs = Infinity, maxTs = 0;
+    const nowMs = Date.now();
+
+    if (useAutoCalib && (autoFifoCache.matchedFlips.length > 0 || autoFifoCache.openLots.length > 0)) {
       const rawMap = new Map(rawItems.map(r => [r.key, r]));
       const bySellOrder = new Map();
       for (const fl of autoFifoCache.matchedFlips) {
         let agg = bySellOrder.get(fl.sellOrderId);
         if (!agg) {
-          agg = { key: fl.key, sellTs: fl.sellTs, costGP: 0, qty: 0, cycleNum: 0 };
+          agg = { key: fl.key, buyTs: fl.buyCreatedAt || fl.buyTs, sellTs: fl.sellTs, costGP: 0, qty: 0, cycleNum: 0 };
           bySellOrder.set(fl.sellOrderId, agg);
         }
+        agg.buyTs = Math.min(agg.buyTs, fl.buyCreatedAt || fl.buyTs);
         agg.sellTs = Math.max(agg.sellTs, fl.sellTs);
         agg.costGP += fl.costGP;
         agg.qty += fl.qty;
@@ -1646,56 +1913,128 @@
       }
 
       for (const agg of bySellOrder.values()) {
-        if (agg.costGP < 100000 || agg.qty <= 0) continue; // Filter dust trades (<100K GP)
-        const sellSec = agg.sellTs / 1000;
-        const avgBuyPrice = agg.costGP / agg.qty;
-        const dupManual = filledClosed.some(tr =>
-          tr.key === agg.key &&
-          Math.abs((tr.closed_at || tr.created_at) - sellSec) <= 21600 &&
-          Math.abs((tr.buy_price || 0) - avgBuyPrice) <= Math.max(1, avgBuyPrice * 0.02)
-        );
-        if (dupManual) continue;
-
+        if (agg.costGP < 100000 || agg.qty <= 0) continue;
         const fullCycleH = Math.max(0.5, agg.cycleNum / agg.qty);
         const rawIt = rawMap.get(agg.key);
-        const refTurns = (rawIt && rawIt.modes && rawIt.modes.front && rawIt.modes.front.turns_per_day) ? rawIt.modes.front.turns_per_day : 0.8;
+        const refTurns = (rawIt && rawIt.modes && rawIt.modes.front && rawIt.modes.front.turns_per_day > 0)
+          ? rawIt.modes.front.turns_per_day
+          : ((rawIt && rawIt.best && rawIt.best.turns_per_day > 0) ? rawIt.best.turns_per_day : 0.8);
+        const refQ = (rawIt && rawIt.modes && rawIt.modes.front && rawIt.modes.front.q_deploy > 0)
+          ? rawIt.modes.front.q_deploy
+          : ((rawIt && rawIt.best && rawIt.best.q_deploy > 0) ? rawIt.best.q_deploy : agg.qty);
+        // Scale expected cycle duration proportionally to actual fill qty vs full slot q_deploy
+        const qtyRatio = clamp(agg.qty / Math.max(1, refQ), 0.10, 1.0);
+        const expectedCycleH = Math.max(0.5, (24 / Math.max(0.1, refTurns)) * qtyRatio);
         actualTurnsSum += Math.min(4.0, 24 / fullCycleH);
-        predTurnsSum += Math.max(0.1, refTurns);
-        filledCount += 1;
+        predTurnsSum += Math.min(4.0, 24 / expectedCycleH);
         autoCalibCount += 1;
+        if (agg.buyTs > 0 && agg.buyTs < minTs) minTs = agg.buyTs;
+        if (agg.sellTs > maxTs) maxTs = agg.sellTs;
+      }
+
+      // Include right-censored stuck flip holdings (skip un-ignored self-use buys >72h with no sell activity)
+      for (const lot of autoFifoCache.openLots) {
+        const costGP = lot.buyPrice * lot.remainingQty;
+        const ageH = Math.max(0, (nowMs - (lot.buyCreatedAt || lot.buyTs)) / 3600000);
+        if (costGP < 1_000_000 || ageH <= 12 || lot.likelySelfUse || (!lot.hasSellActivity && ageH > 72)) continue;
+        const rawIt = rawMap.get(lot.key);
+        const refTurns = (rawIt && rawIt.modes && rawIt.modes.front && rawIt.modes.front.turns_per_day > 0)
+          ? rawIt.modes.front.turns_per_day
+          : ((rawIt && rawIt.best && rawIt.best.turns_per_day > 0) ? rawIt.best.turns_per_day : 0.8);
+        const refQ = (rawIt && rawIt.modes && rawIt.modes.front && rawIt.modes.front.q_deploy > 0)
+          ? rawIt.modes.front.q_deploy
+          : ((rawIt && rawIt.best && rawIt.best.q_deploy > 0) ? rawIt.best.q_deploy : lot.remainingQty);
+        const qtyRatio = clamp(lot.remainingQty / Math.max(1, refQ), 0.10, 1.0);
+        const expectedCycleH = Math.max(0.5, (24 / Math.max(0.1, refTurns)) * qtyRatio);
+        actualTurnsSum += Math.min(4.0, 24 / ageH);
+        predTurnsSum += Math.min(4.0, 24 / expectedCycleH);
       }
     }
 
-    const etaActive = filledCount >= 1;
-    const etaUser = etaActive ? clamp((3 + actualTurnsSum) / (6 + predTurnsSum), 0.05, 1.30) : 1.0;
+    const spanHours = (maxTs > minTs && minTs < Infinity) ? ((maxTs - minTs) / 3600000) : 0;
+    // Require >= 10 completed flips spanning >= 48h before activating eta_user; neutral 1.0x prior (6 + act)/(6 + pred)
+    const etaActive = useAutoCalib && autoCalibCount >= 10 && spanHours >= 48;
+    const etaUser = etaActive ? clamp((6 + actualTurnsSum) / (6 + predTurnsSum), 0.20, 1.30) : 1.0;
 
-    // Probe tau calibration: tau = (3h * 2 + totalObsH) / (2 + totalUndercuts)
-    let totalObsH = 0, totalUndercuts = 0;
-    for (const tr of journal) {
-      const endTs = tr.status === 'open' ? nowSec : (tr.closed_at || nowSec);
-      const obsH = Math.max(0.25, Math.min(48, (endTs - tr.created_at) / 3600));
-      if ((tr.undercuts || 0) > 0 || tr.status !== 'open') {
-        totalObsH += obsH;
-        totalUndercuts += (tr.undercuts || 0);
-      }
-    }
-    const tauMeasured = totalObsH > 0 ? clamp((3.0 * 2 + totalObsH) / (2 + totalUndercuts), 0.25, 12.0) : 3.0;
-
-    return { etaUser, etaActive, tauMeasured, totalUndercuts, totalObsH, perItem, closedCount: closed.length + autoCalibCount, autoCalibCount };
+    return {
+      etaUser,
+      etaActive,
+      tauMeasured: tauInfo.tauMeasured,
+      tauSampleCount: tauInfo.sampleCount,
+      tauMedianMin: tauInfo.medianMin,
+      autoCalibCount,
+      spanHours
+    };
   }
 
-  // Lookup price-conditional flow from exported compact cumulative curve
-  function lookupFlow(fc, aEff, bEff, fallbackA, fallbackB) {
+  // Live Transmute anchor recomputation when liveMarketMap updates
+  function computeLiveTransmute(it, aLive, bLive, mvLive) {
+    const tm = it.tm;
+    if (!tm) return null;
+    if (!liveMarketMap || !Array.isArray(tm.drops) || !tm.sr) return tm;
+    const px0 = (hrid) => {
+      const d0 = liveMarketMap[hrid] && liveMarketMap[hrid]['0'];
+      const a = (d0 && d0.a > 0) ? d0.a : 0;
+      const b = (d0 && d0.b > 0) ? d0.b : 0;
+      const arr = liveValuesMap ? liveValuesMap[hrid.replace('/items/', '')] : null;
+      const m = (arr && arr[0] > 0) ? arr[0] : 0;
+      return [a, b, m];
+    };
+    const [pcA, , pcM] = px0('/items/prime_catalyst');
+    const [tcA, , tcM] = px0('/items/catalyst_of_transmutation');
+    const pcCost = pcA || pcM, tcCost = tcA || tcM;
+    const teaMult = tm.tea_mult || 1.04512;
+    const opts = [
+      ['None', teaMult, 0],
+      ['TC', teaMult * 1.15, tcCost],
+      ['Prime', teaMult * 1.25, pcCost]
+    ];
+    let otherBid = 0, otherAsk = 0;
+    for (const [hOut, expQty] of tm.drops) {
+      const [oa, ob, om] = px0(hOut);
+      const tx = getTaxRateForHrid(hOut);
+      const pb = (ob > 0 ? ob : (om || oa)) * (1 - tx);
+      const pa = oa > 0 ? oa : (om || ob);
+      otherBid += expQty * pb;
+      otherAsk += expQty * pa;
+    }
+    if (otherBid <= 0) return tm;
+    const coinFee = tm.coin_fee || 50;
+    const selfR = tm.self_r || 0;
+    let bestCat = tm.cat, bestBid = 0, bestAsk = 0, bestP = tm.p;
+    for (const [cname, mult, ccost] of opts) {
+      if (cname !== 'None' && ccost <= 0) continue;
+      const ps = Math.min(1.0, tm.sr * mult);
+      const denom = Math.max(1e-6, 1.0 - ps * selfR);
+      const evb = (ps * otherBid - ps * ccost - coinFee - 3400) / denom;
+      if (evb > bestBid) {
+        bestBid = evb;
+        bestAsk = (ps * otherAsk - ps * ccost - coinFee - 3400) / denom;
+        bestCat = cname;
+        bestP = ps;
+      }
+    }
+    if (bestBid <= 0) return tm;
+    const mid = (aLive > 0 && bLive > 0) ? 0.5 * (aLive + bLive) : (mvLive || aLive || bLive);
+    const ratio = mid > 0 ? (mid / bestBid) : 999;
+    const anchored = ratio <= 1.30;
+    const role = ratio < 0.65 ? 'below_ev' : (ratio <= 1.30 ? 'floor' : 'above_ev');
+    return { ...tm, cat: bestCat, p: bestP, ev_bid: bestBid, ev_ask: Math.max(bestBid, bestAsk), anchored, role };
+  }
+
+  // Lookup price-conditional flow from exported compact cumulative curve (uses live mv when basis === 'mv')
+  function lookupFlow(fc, aEff, bEff, mvLive, fallbackA, fallbackB) {
     if (!fc || !fc.f || fc.f <= 0 || !fc.h) return [fallbackA || 0, fallbackB || 0, fc ? (fc.h || 0) : 0];
-    const raTarget = 0.98 * (aEff / fc.f);
-    const rbTarget = 1.02 * (bEff / fc.f);
+    const fairDenom = (fc.basis === 'mv' && mvLive > 0) ? mvLive : fc.f;
+    const raTarget = 0.98 * (aEff / fairDenom);
+    const rbTarget = 1.02 * (bEff / fairDenom);
     let la = 0, lb = 0;
     for (const pt of (fc.a || [])) { if (pt[0] >= raTarget) la += pt[1]; }
     for (const pt of (fc.b || [])) { if (pt[0] <= rbTarget) lb += pt[1]; }
     return [la, lb, fc.h];
   }
 
-  // --- Client-side v2.2 Exact Economic Engine ---
+  // --- Client-side v2.3 Exact Economic Engine ---
   function evaluateModeClient(item, modeKey, aLive, bLive, mvLive, slotBudget, loginH, tauH, cal, usePersonal, bandNow, patchShield, sameStateHours) {
     const baseMode = item.modes && item.modes[modeKey];
     const tax = item.tax || 0.04;
@@ -1708,10 +2047,14 @@
 
     if (aCapped <= bLive || bLive <= 0) return null;
 
-    let bEff = isQueue ? bLive : stepUp1(bLive, enh);
-    let aEff = isQueue ? aCapped : stepDown1(aCapped, enh);
+    const bRaw = isQueue ? bLive : stepUp1(bLive, enh);
+    const aRaw = isQueue ? aCapped : stepDown1(aCapped, enh);
+    let bEff = bRaw;
+    let aEff = aRaw;
     const lim = mvLive ? bandLimits(mvLive, bandNow || 0.10, enh, vendor) : null;
+    let bandClamped = false;
     if (bandNow !== null && bandNow !== undefined && lim) {
+      if (bRaw < lim[0] || aRaw > lim[1]) bandClamped = true;
       bEff = Math.max(bEff, lim[0]);
       aEff = Math.min(aEff, lim[1]);
     }
@@ -1725,28 +2068,18 @@
     const overBudget = (bEff > slotBudget) || (bEff <= 0);
     const qDeploy = (overBudget || item.v_24h <= 0) ? 0 : Math.min(Math.floor(slotBudget / bEff), Math.max(1, Math.floor(capFrac * item.v_24h)));
 
-    const [lamA, lamB, fcHours] = lookupFlow(item.fc, aEff, bEff, baseMode ? baseMode.lam_a : 0, baseMode ? baseMode.lam_b : 0);
+    const [lamA, lamB, fcHours] = lookupFlow(item.fc, aEff, bEff, mvLive, baseMode ? baseMode.lam_a : 0, baseMode ? baseMode.lam_b : 0);
     const effHours = item.fc ? fcHours : sameStateHours;
 
     const pBuy0 = (qDeploy > 0 && lamB > 0) ? (1 - Math.exp(-fEff * lamB * 12 / qDeploy)) : 0;
     const pSell0 = (qDeploy > 0 && lamA > 0) ? (1 - Math.exp(-fEff * lamA * 12 / qDeploy)) : 0;
 
-    let nEff = baseMode ? (baseMode.n_eff || 0) : 0;
-    let nEffBuy = baseMode ? (baseMode.n_eff_buy || 0) : 0;
-    let wBuyNum = nEff * (baseMode ? (baseMode.p_buy_hat || 0) : 0);
-    let wRtNum = nEffBuy * (baseMode ? (baseMode.p_rt_given_buy_hat || 0) : 0);
+    const nEff = baseMode ? (baseMode.n_eff || 0) : 0;
+    const nEffBuy = baseMode ? (baseMode.n_eff_buy || 0) : 0;
+    const wBuyNum = nEff * (baseMode ? (baseMode.p_buy_hat || 0) : 0);
+    const wRtNum = nEffBuy * (baseMode ? (baseMode.p_rt_given_buy_hat || 0) : 0);
     const kappaHat = baseMode ? (baseMode.kappa_hat ?? 0.70) : 0.70;
     const rFailHat = baseMode ? baseMode.r_fail_hat : null;
-
-    let personalAdjusted = false;
-    if (usePersonal && cal.perItem.has(item.key)) {
-      const pAcc = cal.perItem.get(item.key);
-      nEff += pAcc.wTotal;
-      wBuyNum += pAcc.wBuy;
-      nEffBuy += pAcc.wBuy;
-      wRtNum += pAcc.wRt;
-      personalAdjusted = true;
-    }
 
     const pBuy = (8 * pBuy0 + wBuyNum) / (8 + nEff);
     const pRt = ((6 * pSell0 + wRtNum) / (6 + nEffBuy)) * Math.min(1, item.m_trend) * item.m_vol;
@@ -1766,8 +2099,9 @@
     const illiquidWide = item.flags.includes('ILLIQUID_WIDE_SPREAD');
     const fakeBid = item.flags.includes('FAKE_BID');
     const crash = item.flags.includes('DOWNTREND_CRASH');
+    const vetoBandReturn = Boolean(cloudMeta && cloudMeta.veto_if_band_returns);
 
-    const veto = (effHours < 12) || (eR <= 0) || (rNet <= minR) || (rBand !== null && rBand <= 0) || patchSkip;
+    const veto = (effHours < 12) || (eR <= 0) || (rNet <= minR) || (vetoBandReturn && rBand !== null && rBand <= 0) || patchSkip;
 
     let turnsPerDay = 0, estDailyGP = 0, flipScore = 0;
     if (qDeploy > 0 && lamA > 0 && lamB > 0) {
@@ -1776,7 +2110,8 @@
     }
     const eta = (usePersonal && cal.etaActive) ? cal.etaUser : 1.0;
     if (!veto && qDeploy > 0 && turnsPerDay > 0) {
-      estDailyGP = turnsPerDay * qDeploy * bEff * kappa * rNet * eta;
+      // v2.3: Risk-adjusted expected daily GP using eR (not optimistic kappa * rNet)
+      estDailyGP = turnsPerDay * qDeploy * bEff * eR * eta;
       const pWinLcb = Math.max(0, pWin - 0.84 * Math.sqrt(Math.max(0, pWin * (1 - pWin)) / (6 + nEff)));
       const sGp = 1 - Math.exp(-(estDailyGP / Math.max(1, slotBudget)) / 0.04);
       const sRoi = 1 - Math.exp(-Math.max(0, eR) / 0.08);
@@ -1787,35 +2122,43 @@
 
     return {
       mode: modeKey, b_eff: bEff, a_eff: aEff, r_net: rNet, r_if_band_returns: rBand,
+      band_clamped: bandClamped,
+      band_return_risk: (bandNow === null || bandNow === undefined) && rBand !== null && rBand <= 0,
       p_buy: pBuy, p_rt_given_buy: pRt, p_win_given_buy: pWinGivenBuy, p_win: pWin, p_roundtrip: pRoundtrip,
       e_r: eR, kappa, r_fail: rFail, lam_a: lamA, lam_b: lamB,
       n_eff: nEff, n_eff_buy: nEffBuy,
       q_deploy: qDeploy, c_deploy: qDeploy * bEff, turns_per_day: turnsPerDay,
       est_daily_gp: estDailyGP, flip_score: flipScore,
-      over_budget: overBudget, veto_neg_ev: veto, personal_adjusted: personalAdjusted
+      over_budget: overBudget, veto_neg_ev: veto
     };
   }
 
   function getActiveTimingParams(cal) {
     const loginH = parseFloat(document.getElementById('selLoginH').value) || 4.0;
     const tauSel = document.getElementById('selTauH').value;
-    const tauH = tauSel === 'auto' ? cal.tauMeasured : (parseFloat(tauSel) || 3.0);
+    const usePersonal = document.getElementById('chkUsePersonal').checked;
+    const tauH = tauSel === 'auto' ? (usePersonal ? cal.tauMeasured : 3.0) : (parseFloat(tauSel) || 3.0);
     return { loginH, tauH, phi: frontShare(tauH, loginH) };
   }
+
+  let autoCalCache = null;
 
   function recomputeAllClient() {
     const slotBudget = parseGP(document.getElementById('inpBudget').value);
     const usePersonal = document.getElementById('chkUsePersonal').checked;
     const cal = computePersonalCalibration();
+    autoCalCache = cal;
     const { loginH, tauH, phi } = getActiveTimingParams(cal);
     const bandNow = cloudMeta ? cloudMeta.band_now : null;
     const patchShield = !!(cloudMeta && cloudMeta.patch_shield);
     const sameStateHours = cloudMeta ? (cloudMeta.same_state_hours || 0) : 0;
 
-    document.getElementById('stBudgetSummary').textContent = `預算 ${fmtGP(slotBudget)} ｜ 改單 ${loginH}h / τ=${tauH.toFixed(1)}h → φ=${(phi*100).toFixed(0)}%`;
-    document.getElementById('calBadge').textContent = cal.etaActive
-      ? `η=${cal.etaUser.toFixed(2)}x｜τ=${cal.tauMeasured.toFixed(1)}h｜單品 ${cal.perItem.size}`
-      : `0 筆成交｜τ=${cal.tauMeasured.toFixed(1)}h`;
+    document.getElementById('stBudgetSummary').textContent = `預算 ${fmtGP(slotBudget)} ｜ 改單 ${loginH}h / τ=${tauH.toFixed(2)}h → φ=${(phi*100).toFixed(0)}%`;
+    const tauTxt = cal.tauSampleCount > 0 ? `τ=${cal.tauMeasured.toFixed(2)}h(${cal.tauSampleCount}次)` : `τ=3.0h(預設)`;
+    const etaTxt = cal.etaActive
+      ? `η=${cal.etaUser.toFixed(2)}x`
+      : (cal.autoCalibCount > 0 ? `η=1.00x(累積${cal.autoCalibCount}單/${cal.spanHours.toFixed(0)}h)` : `η=1.00x`);
+    document.getElementById('calBadge').textContent = `${tauTxt}｜${etaTxt}`;
 
     computedItems = rawItems.map(it => {
       let aLive = it.a, bLive = it.b, mvLive = it.mv, liveUpdated = false;
@@ -1830,6 +2173,7 @@
         if (arr && it.enh < arr.length && arr[it.enh]) mvLive = arr[it.enh];
       }
 
+      const tmLive = computeLiveTransmute(it, aLive, bLive, mvLive);
       const mFront = evaluateModeClient(it, 'front', aLive, bLive, mvLive, slotBudget, loginH, tauH, cal, usePersonal, bandNow, patchShield, sameStateHours);
       const mQueue = evaluateModeClient(it, 'queue', aLive, bLive, mvLive, slotBudget, loginH, tauH, cal, usePersonal, bandNow, patchShield, sameStateHours);
       let best = null;
@@ -1839,15 +2183,28 @@
       } else {
         best = mFront || mQueue;
       }
-      return { ...it, a_live: aLive, b_live: bLive, mv_live: mvLive, live_updated: liveUpdated, c_front: mFront, c_queue: mQueue, c_best: best };
+      const liveFlags = (it.flags || []).filter(f =>
+        f !== 'BAND_CLAMPED' && f !== 'BAND_RETURN_RISK' && f !== 'ANCHOR_DRIVER_DROP' && f !== 'ANCHOR_UNDERVALUED'
+      );
+      if (tmLive && tmLive.anchored) {
+        if (tmLive.drv_chg_24h !== null && tmLive.drv_chg_24h !== undefined && tmLive.drv_chg_24h <= -0.04 && aLive > 0 && aLive > 1.03 * tmLive.ev_ask) {
+          liveFlags.push('ANCHOR_DRIVER_DROP');
+        }
+        if (aLive > 0 && aLive <= 0.98 * tmLive.ev_bid) {
+          liveFlags.push('ANCHOR_UNDERVALUED');
+        }
+      }
+      if (best && best.band_clamped) liveFlags.push('BAND_CLAMPED');
+      if (best && best.band_return_risk) liveFlags.push('BAND_RETURN_RISK');
+      return { ...it, flags: liveFlags, tm: tmLive, a_live: aLive, b_live: bLive, mv_live: mvLive, live_updated: liveUpdated, c_front: mFront, c_queue: mQueue, c_best: best };
     });
 
     const recCount = computedItems.filter(x => x.c_best && x.c_best.flip_score > 0).length;
     document.getElementById('stRecCount').textContent = recCount.toLocaleString();
-    document.getElementById('stTotalCount').textContent = computedItems.length.toLocaleString();
+    document.getElementById('stTotalCount').textContent = (cloudMeta && cloudMeta.total_pairs ? cloudMeta.total_pairs : computedItems.length).toLocaleString();
 
     renderBoard();
-    renderJournal();
+    renderAutoLedger();
     renderPortfolio();
   }
 
@@ -1921,7 +2278,7 @@
 
     const tbody = document.getElementById('boardBody');
     if (!slice.length) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:32px; color:var(--muted);">沒有符合條件的標的（若同狀態累積未滿 12h 或全部被改回 10% 檢核否決，可先取消「隱藏否決標的」觀察全市場數據）</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:32px; color:var(--muted);">沒有符合條件的標的（可調整最低日成交額或取消「隱藏否決標的」觀察全市場數據）</td></tr>`;
       return;
     }
 
@@ -1948,7 +2305,7 @@
         }
       }
       const modePill = !b ? `<span class="muted">無雙邊</span>`
-        : (isVeto ? `<span class="pill red has-tip" style="padding:1px 6px;font-size:10px;" data-tip="被模型否決：可能因預期報酬 ≤ 0、改回 10% 限價帶會虧錢、單件超本金或同狀態資料未滿 12 小時。">否決</span>`
+        : (isVeto ? `<span class="pill red has-tip" style="padding:1px 6px;font-size:10px;" data-tip="被模型否決：可能因預期報酬 E[r] ≤ 0、單件超本金或同狀態資料未滿 12 小時。">否決</span>`
           : (b.mode === 'front'
               ? `<span class="pill blue has-tip" style="padding:1px 6px;font-size:10px;" data-tip="壓 1 檔模式：買價比最高 Bid 高 1 格、賣價比最低 Ask 低 1 格，搶排第一名最快成交。">壓1檔</span>`
               : `<span class="pill amber has-tip" style="padding:1px 6px;font-size:10px;" data-tip="原價排隊模式：直接掛在現有第一名同價位排隊，省下 2 格價差、利潤較厚但成交較慢。">原價排隊</span>`));
@@ -1958,15 +2315,13 @@
            <span class="sub-txt mono">買 ${b.over_budget ? '<span class="neg">超本金</span>' : (b.q_deploy + ' 件 (' + fmtGP(b.c_deploy) + ')')}${it.live_updated ? ' · 即時' : ''}</span>`
         : `<span class="mono muted">B:${fmtGP(it.b_live)} / A:${fmtGP(it.a_live)}</span>`;
 
-      const bandRetTxt = (b && b.r_if_band_returns !== null && b.r_if_band_returns !== undefined)
-        ? ` · 10%區間:${fmtPct(b.r_if_band_returns, true)}` : '';
       const roiHtml = b
         ? `<div class="mono ${b.r_net > 0 ? 'pos' : 'neg'}">${fmtPct(b.r_net, true)}</div>
-           <span class="sub-txt mono">E[r] <span class="${b.e_r > 0 ? 'pos' : 'neg'}">${fmtPct(b.e_r, true)}</span>${bandRetTxt}</span>`
+           <span class="sub-txt mono">E[r] <span class="${b.e_r > 0 ? 'pos' : 'neg'}">${fmtPct(b.e_r, true)}</span></span>`
         : '--';
 
       const winHtml = b
-        ? `<div class="mono" style="font-weight:700;">${fmtPct(b.p_win)}${b.personal_adjusted ? ' 🧠' : ''}</div>
+        ? `<div class="mono" style="font-weight:700;">${fmtPct(b.p_win)}</div>
            <span class="sub-txt mono">買${fmtPct(b.p_buy)} × 勝${fmtPct(b.p_win_given_buy)} · N=${b.n_eff.toFixed(1)}</span>`
         : '--';
 
@@ -1984,15 +2339,15 @@
       const dispName = locItemName(it.id, it.name);
       const copyNm = cleanCopyName(dispName);
 
-      return `<tr class="row-item ${isVeto ? 'row-vetoed' : ''}" data-key="${it.key}">
+      return `<tr class="row-item ${isVeto ? 'row-vetoed' : ''}" data-key="${escAttr(it.key)}">
         <td>
           <div class="item-title">
-            <button class="star-btn ${watchlist.has(it.key) ? 'on' : ''}" data-star="${it.key}">★</button>
-            <span class="copy-name" data-tip="點此列即可自動複製名稱「${escAttr(copyNm)}」並同時開啟歷史走勢詳情！">${dispName}</span>
+            <button class="star-btn ${watchlist.has(it.key) ? 'on' : ''}" data-star="${escAttr(it.key)}">★</button>
+            <span class="copy-name" data-tip="點此列即可自動複製名稱「${escAttr(copyNm)}」並同時開啟歷史走勢詳情！">${escHtml(dispName)}</span>
             ${it.enh > 0 ? `<span class="enh-tag">+${it.enh}</span>` : ''}
             ${taxTag} ${tmHtml} ${flagsHtml}
           </div>
-          <span class="sub-txt">${CAT_LABELS[it.cat] || it.cat}${it.mv_live ? ` · 官方估值 ${fmtGP(it.mv_live)}` : ''}${it.tm && it.tm.role === 'jackpot' ? ` · 池大獎書（撐起書池底 ${fmtGP(it.tm.ev_bid)}）` : ''}</span>
+          <span class="sub-txt">${CAT_LABELS[it.cat] || it.cat}${it.tm && it.tm.role === 'jackpot' ? ` · 池大獎書（撐起書池底 ${fmtGP(it.tm.ev_bid)}）` : ''}</span>
         </td>
         <td>${priceHtml}</td>
         <td>${roiHtml}</td>
@@ -2004,7 +2359,6 @@
         </td>
         <td>${gpHtml}</td>
         <td><span class="score-box" style="${getScoreStyle(sc)}">${sc.toFixed(1)}</span></td>
-        <td><button class="btn sm" data-track="${it.key}">📌 建倉</button></td>
       </tr>`;
     }).join('');
   }
@@ -2028,7 +2382,7 @@
     const dispName = locItemName(it.id, it.name);
     const copyNm = cleanCopyName(dispName);
     document.getElementById('mTitle').innerHTML =
-      `<span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${dispName}</span> ${it.enh > 0 ? `<span class="enh-tag">+${it.enh} (5x階梯)</span>` : ''} <span class="pill">${CAT_LABELS[it.cat] || it.cat}</span> <span class="pill ${it.tax > 0.05 ? 'red' : ''}">稅率 ${Math.round(it.tax*100)}% (每件取整)</span>`;
+      `<span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span> ${it.enh > 0 ? `<span class="enh-tag">+${it.enh} (5x階梯)</span>` : ''} <span class="pill">${escHtml(CAT_LABELS[it.cat] || it.cat)}</span> <span class="pill ${it.tax > 0.05 ? 'red' : ''}">稅率 ${Math.round(it.tax*100)}% (每件取整)</span>`;
     const limTxt = it.mv_live
       ? (() => { const [lo, hi] = bandLimits(it.mv_live, 0.10, it.enh, it.sp); return ` ｜ 官方估值 ${fmtExact(it.mv_live)}（±10% 區間 ${fmtExact(lo)}～${fmtExact(hi)}）`; })()
       : '';
@@ -2037,9 +2391,21 @@
     const sibs = computedItems.filter(x => x.id === it.id).sort((a, b) => a.enh - b.enh);
     document.getElementById('mSiblings').innerHTML = sibs.length > 1
       ? `<span class="muted" style="font-size:12px;align-self:center;">切換強化：</span>` + sibs.map(s =>
-          `<button class="btn sm ${s.key === it.key ? 'primary' : ''}" data-open-key="${s.key}">+${s.enh} (${fmtGP(s.b_live)}/${fmtGP(s.a_live)})</button>`
+          `<button class="btn sm ${s.key === it.key ? 'primary' : ''}" data-open-key="${escAttr(s.key)}">+${s.enh} (${fmtGP(s.b_live)}/${fmtGP(s.a_live)})</button>`
         ).join('')
-      : '';
+      : (!enhLoaded && cloudMeta && cloudMeta.split_scores ? `<span class="muted" style="font-size:11px;">載入強化裝行情中...</span>` : '');
+    if (!enhLoaded && cloudMeta && cloudMeta.split_scores) {
+      ensureEnhancedLoaded().then((loaded) => {
+        if (loaded && activeModalItem && activeModalItem.key === pairKey && document.getElementById('detailModal').classList.contains('open')) {
+          const sibs2 = computedItems.filter(x => x.id === it.id).sort((a, b) => a.enh - b.enh);
+          document.getElementById('mSiblings').innerHTML = sibs2.length > 1
+            ? `<span class="muted" style="font-size:12px;align-self:center;">切換強化：</span>` + sibs2.map(s =>
+                `<button class="btn sm ${s.key === it.key ? 'primary' : ''}" data-open-key="${escAttr(s.key)}">+${s.enh} (${fmtGP(s.b_live)}/${fmtGP(s.a_live)})</button>`
+              ).join('')
+            : '';
+        }
+      });
+    }
 
     const aBox = document.getElementById('mAnchorBox');
     if (it.tm) {
@@ -2064,9 +2430,9 @@
       }
       aBox.style.display = 'block';
       aBox.innerHTML = `<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:5px;">
-        <strong>⚓ 煉金 Transmute 基本面錨點（${tm.label} · 母體：${locItemName(tm.driver, tm.driver_name)}）</strong>
-        <span class="mono muted">最優觸媒 ${tm.cat}（p=${(tm.p*100).toFixed(1)}%）｜ 保守底 ${fmtGP(tm.ev_bid)} ～ 上限 ${fmtGP(tm.ev_ask)} ｜ 母體24h ${drvChgTxt}</span>
-      </div><div style="color:#d6e3f8;">${diagTxt}</div>`;
+        <strong>⚓ 煉金 Transmute 基本面錨點（${escHtml(tm.label)} · 母體：${escHtml(locItemName(tm.driver, tm.driver_name))}）</strong>
+        <span class="mono muted">最優觸媒 ${escHtml(tm.cat)}（p=${(tm.p*100).toFixed(1)}%）｜ 保守底 ${fmtGP(tm.ev_bid)} ～ 上限 ${fmtGP(tm.ev_ask)} ｜ 母體24h ${drvChgTxt}</span>
+      </div><div style="color:#d6e3f8;">${escHtml(diagTxt)}</div>`;
     } else {
       aBox.style.display = 'none';
     }
@@ -2226,50 +2592,11 @@
     };
   }
 
-  // --- Journal, Probe Tau & No-Sunk-Cost Exit Playbook ---
-  function addJournalEntry(pairKey) {
-    const it = computedItems.find(x => x.key === pairKey);
-    if (!it) return;
-    const b = it.c_best;
-    const enh = it.enh || 0;
-    const entry = {
-      uid: 'tr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      key: it.key, id: it.id, enh, name: it.name, tax: it.tax || 0.04,
-      created_at: Math.floor(Date.now() / 1000),
-      bought_at: null,
-      status: 'open',
-      stage: 'bidding',
-      mode: b ? b.mode : 'front',
-      buy_price: b ? b.b_eff : (it.b_live > 0 ? stepUp1(it.b_live, enh) : 1),
-      target_sell: b ? b.a_eff : (it.a_live > 0 ? stepDown1(it.a_live, enh) : 1),
-      qty: b && b.q_deploy > 0 ? b.q_deploy : 1,
-      undercuts: 0,
-      pred_p_win: b ? b.p_win : 0,
-      pred_e_r: b ? b.e_r : 0,
-      pred_turns: b ? b.turns_per_day : 0.8
-    };
-    journal.unshift(entry);
-    saveJournal();
-    recomputeAllClient();
-    showToast(`已建立「${locItemName(it.id, it.name)}${enh > 0 ? ' +' + enh : ''}」追蹤/探針卡`);
-  }
-
+  // --- No-Sunk-Cost Exit Playbook & Auto-Ledger Renderer ---
   function getExitPlaybook(tr, liveItem) {
     const tax = tr.tax || 0.04;
     const enh = tr.enh || 0;
     const buyP = Math.max(1, Number(tr.buy_price) || 1);
-    const aBE = alignTickCeil(buyP / (1 - tax), enh);
-    if (tr.stage === 'bidding') {
-      const bNow = liveItem ? liveItem.b_live : buyP;
-      const undercut = bNow > buyP;
-      return {
-        cls: undercut ? 'hold' : 'go',
-        text: undercut
-          ? `⏳ 買單被壓價（目前 Bid ${fmtExact(bNow)} > 你的 ${fmtExact(buyP)}）：可按下方「⚡ 被壓單 +1」累積真實 τ，再決定改價或 12h 買不到撤單。`
-          : `⏳ 買單排隊中（買價 ${fmtExact(buyP)}，保本賣價 ${fmtExact(aBE)}）：一旦收到貨請按「已買到」並立刻掛限價賣單 ${fmtExact(tr.target_sell)}！`
-      };
-    }
-
     const heldHours = Math.max(0, (Date.now() / 1000 - (tr.bought_at || tr.created_at)) / 3600);
     const aNow = (liveItem && liveItem.a_live > 0) ? liveItem.a_live : tr.target_sell;
     const bNow = (liveItem && liveItem.b_live > 0) ? liveItem.b_live : buyP;
@@ -2299,7 +2626,6 @@
         text: `⏸️ 短線賣壓觀察（${heldHours.toFixed(1)}h）：目前賣盤掛 ${fmtExact(aDown1)} 比直接砍買盤多拿 ${fmtPct(waitGainPct, true)}，可掛 ${fmtExact(Math.max(aDown1, tr.target_sell))} 觀察 6–12h。`
       };
     }
-    // Opus P2: No sunk-cost breakeven trap — compare forward expectation of selling at aDown1 vs instant bid!
     return {
       cls: waitGainPct >= 0.025 ? 'go' : 'stop',
       text: waitGainPct >= 0.025
@@ -2310,16 +2636,19 @@
 
   function renderAutoLedger() {
     const fifo = autoFifoCache || computeFifoSettlement(gistLedger);
+    const cal = autoCalCache || computePersonalCalibration();
     const pill = document.getElementById('gistSyncPill');
     const meta = document.getElementById('gistSyncMeta');
     const chars = Object.values(gistLedger.characters || {}).map(c => c.name).filter(Boolean);
     const charTxt = chars.length ? ` ｜ 角色：${chars.join(', ')}` : '';
     const syncTimeTxt = gistLastSyncMs ? `上次同步 ${fmtTime(Math.floor(gistLastSyncMs / 1000))}` : '尚未同步';
+    const ledgerKB = (utf8ByteLength(JSON.stringify(gistLedger)) / 1024).toFixed(1);
+    const sizeHint = Number(ledgerKB) > 52 ? ` ｜ ⚠️ ${ledgerKB} KB（接近 60KB 建議瘦身）` : ` ｜ ${ledgerKB} KB`;
 
     if (gistSyncStatus === 'synced') {
       pill.textContent = '✅ 已同步';
       pill.className = 'pill green';
-      meta.textContent = `${syncTimeTxt} ｜ 共追蹤 ${fifo.summary.trackedOrderCount} 筆掛單${charTxt}`;
+      meta.textContent = `${syncTimeTxt} ｜ 追蹤 ${fifo.summary.trackedOrderCount} 單${sizeHint}${charTxt}`;
     } else if (gistSyncStatus === 'syncing') {
       pill.textContent = '🔄 同步中...';
       pill.className = 'pill blue';
@@ -2331,7 +2660,7 @@
     } else if (gistCfg.gistId && gistCfg.token) {
       pill.textContent = '⏳ 已設定待同步';
       pill.className = 'pill amber';
-      meta.textContent = `${syncTimeTxt} ｜ 本地快取 ${fifo.summary.trackedOrderCount} 筆掛單`;
+      meta.textContent = `${syncTimeTxt} ｜ 本地快取 ${fifo.summary.trackedOrderCount} 單${sizeHint}`;
     } else {
       pill.textContent = '⚙️ 未連結';
       pill.className = 'pill';
@@ -2339,6 +2668,13 @@
     }
 
     const s = fifo.summary;
+    const tauSub = cal.tauSampleCount > 0
+      ? `中位改單 ${cal.tauMedianMin.toFixed(0)} 分鐘 ｜ 自動採樣 ${cal.tauSampleCount} 次重掛`
+      : '尚無撤單重掛紀錄，預設 3.0h';
+    const etaSub = cal.etaActive
+      ? `無偏校準生效（${cal.autoCalibCount} 單 / ${(cal.spanHours/24).toFixed(1)} 天）`
+      : `暖機中（${cal.autoCalibCount}/10 單 · ${cal.spanHours.toFixed(0)}/48h）｜追蹤 ${s.trackedOrderCount} / 忽略 ${s.ignoredCount}`;
+
     document.getElementById('autoKpiBar').innerHTML = `
       <div class="stat-card">
         <div class="k">自動結算累計淨利 (整數扣稅)</div>
@@ -2346,83 +2682,143 @@
         <div class="s">加權實戰 ROI：${s.weightedRoi !== null ? fmtPct(s.weightedRoi, true) : '--'} ｜ 買入總額 ${fmtGP(s.totalCostGP)}</div>
       </div>
       <div class="stat-card">
-        <div class="k">FIFO 搬磚勝率 / 配對趟數</div>
+        <div class="k">FIFO 搬磚勝率 / 平均持倉</div>
         <div class="v">${s.winRate !== null ? fmtPct(s.winRate) : '--'} <span class="muted" style="font-size:12px;">(${s.winCount}/${s.matchedCount})</span></div>
-        <div class="s">未出清持倉 ${fifo.openLots.length} 批 ｜ 進行中掛單 ${fifo.activeOrders.length} 筆</div>
+        <div class="s">平均持倉 ${s.avgHoldHours !== null ? s.avgHoldHours.toFixed(1) + 'h' : '--'} ｜ 未配對自賣 ${fifo.unmatchedSells.length} 筆</div>
       </div>
       <div class="stat-card">
-        <div class="k">平均持倉耗時</div>
-        <div class="v">${s.avgHoldHours !== null ? s.avgHoldHours.toFixed(1) + ' 小時' : '--'}</div>
-        <div class="s">精確依每筆成交時間計算買→賣週轉速度</div>
+        <div class="k">Gist 自動實測被壓週期 τ</div>
+        <div class="v">${cal.tauMeasured.toFixed(2)} 小時</div>
+        <div class="s">${tauSub}</div>
       </div>
       <div class="stat-card">
-        <div class="k">追蹤掛單 / 已忽略自用</div>
-        <div class="v">${s.trackedOrderCount} <span class="muted">/</span> <span class="warn-c">${s.ignoredCount}</span></div>
-        <div class="s">未配對自賣流水 ${fifo.unmatchedSells.length} 筆（不汙染損益）</div>
+        <div class="k">個人作息倍率 η_user / 追蹤狀態</div>
+        <div class="v">${cal.etaUser.toFixed(2)}x</div>
+        <div class="s">${etaSub}</div>
       </div>
     `;
 
-    // View 1: Active Orders + Open FIFO Holdings with Exit Playbook
+    // View 1: Unified Position Cards (merge open FIFO lots + matching active sells per item!) + remaining active orders
     const openGrid = document.getElementById('autoOpenGrid');
     const liveMap = new Map(computedItems.map(x => [x.key, x]));
+    const hideLootSells = document.getElementById('chkHideLootSells')?.checked ?? true;
+    const hideDustLots = document.getElementById('chkHideDustLots')?.checked ?? true;
+
+    // Group open lots by bucketKey
+    const lotsByBucket = new Map();
+    for (const lot of fifo.openLots) {
+      const bKey = lot.bucketKey || `${lot.charId || '_'}|${lot.key}`;
+      if (!lotsByBucket.has(bKey)) lotsByBucket.set(bKey, []);
+      lotsByBucket.get(bKey).push(lot);
+    }
+
+    // Group active sells by bucketKey
     const activeSellByBucket = new Map();
     for (const ao of fifo.activeOrders) {
       if (ao.isSell) {
         const bKey = ao.bucketKey || `${ao.charId || '_'}|${ao.key}`;
-        const arr = activeSellByBucket.get(bKey) || [];
-        arr.push(ao);
-        activeSellByBucket.set(bKey, arr);
+        if (!activeSellByBucket.has(bKey)) activeSellByBucket.set(bKey, []);
+        activeSellByBucket.get(bKey).push(ao);
       }
     }
 
     const cards = [];
-    // Open FIFO bought holdings paired with dynamic Exit Playbook
-    for (const lot of fifo.openLots) {
-      const liveIt = liveMap.get(lot.key);
-      const dispName = locItemName(lot.itemHrid, lot.itemHrid.replace(/^\/items\//, ''));
+    const consumedSellIds = new Set();
+    let hiddenDustCount = 0;
+    let hiddenLootSellCount = 0;
+
+    // 1) Unified Holding Cards (1 card per item bucket, combining multiple buy lots + active sell orders)
+    const bucketEntries = Array.from(lotsByBucket.entries()).map(([bKey, lots]) => {
+      const totalRem = lots.reduce((acc, x) => acc + x.remainingQty, 0);
+      const totalOrig = lots.reduce((acc, x) => acc + x.origQty, 0);
+      const totalCost = lots.reduce((acc, x) => acc + x.buyPrice * x.remainingQty, 0);
+      const oldestTs = Math.min(...lots.map(x => x.buyTs));
+      const latestTs = Math.max(...lots.map(x => x.buyTs));
+      return { bKey, lots, totalRem, totalOrig, totalCost, oldestTs, latestTs };
+    }).sort((a, b) => b.latestTs - a.latestTs);
+
+    for (const grp of bucketEntries) {
+      const first = grp.lots[0];
+      const activeSells = (activeSellByBucket.get(grp.bKey) || []).slice().sort((a, b) => a.price - b.price);
+      const isDust = hideDustLots && grp.totalCost < 1_000_000 && grp.totalRem < grp.totalOrig * 0.05 && activeSells.length === 0;
+      if (isDust) {
+        hiddenDustCount += 1;
+        continue;
+      }
+      for (const sOrd of activeSells) consumedSellIds.add(sOrd.id);
+
+      const liveIt = liveMap.get(first.key);
+      const dispName = locItemName(first.itemHrid, first.itemHrid.replace(/^\/items\//, ''));
       const copyNm = cleanCopyName(dispName);
-      const tax = getTaxRateForHrid(lot.itemHrid);
-      const aBE = alignTickCeil(lot.buyPrice / (1 - tax), lot.enh);
-      const bKey = lot.bucketKey || `${lot.charId || '_'}|${lot.key}`;
-      const activeSells = activeSellByBucket.get(bKey) || [];
-      const primarySell = activeSells[0] || null;
-      const targetSell = primarySell ? primarySell.price : (liveIt && liveIt.c_best ? liveIt.c_best.a_eff : (liveIt && liveIt.a_live > 0 ? stepDown1(liveIt.a_live, lot.enh) : aBE));
+      const tax = getTaxRateForHrid(first.itemHrid);
+      const avgBuyP = grp.totalCost / Math.max(1, grp.totalRem);
+      const aBE = alignTickCeil(avgBuyP / (1 - tax), first.enh);
+      const aMinProfit = minProfitableSell(Math.floor(avgBuyP), tax, first.enh);
+      const lowestSell = activeSells[0] || null;
+      const totalListedSellQty = activeSells.reduce((acc, x) => acc + Math.max(0, x.orderQty - x.filledQty), 0);
+      const targetSell = lowestSell ? lowestSell.price : (liveIt && liveIt.c_best ? liveIt.c_best.a_eff : (liveIt && liveIt.a_live > 0 ? stepDown1(liveIt.a_live, first.enh) : aMinProfit));
       const pb = getExitPlaybook({
-        key: lot.key, enh: lot.enh, tax, stage: 'holding',
-        buy_price: lot.buyPrice, target_sell: targetSell,
-        created_at: lot.buyTs / 1000, bought_at: lot.buyTs / 1000
+        key: first.key, enh: first.enh, tax,
+        buy_price: avgBuyP, target_sell: targetSell,
+        created_at: grp.oldestTs / 1000, bought_at: grp.oldestTs / 1000
       }, liveIt);
-      const sellStatusHtml = primarySell
-        ? `<div class="muted mono" style="font-size:11px;">🏷️ 已掛賣單：${fmtExact(primarySell.price)} × ${Math.max(0, primarySell.orderQty - primarySell.filledQty)} 件${liveIt && liveIt.a_live > 0 && liveIt.a_live < primarySell.price ? ' <span class="warn-c">（⚠️ 已被壓價，現 Ask ' + fmtExact(liveIt.a_live) + '）</span>' : ' <span class="pos">（✅ 掛在第一檔）</span>'}</div>`
-        : `<div class="muted mono" style="font-size:11px;">💡 尚未偵測到對應賣單，保本參考賣價 ${fmtExact(aBE)}</div>`;
-      const estNetNow = (liveIt && liveIt.a_live > 0) ? (netSale(stepDown1(liveIt.a_live, lot.enh), tax) - lot.buyPrice) * lot.remainingQty : null;
+
+      const sellAtZeroOrLoss = lowestSell && netSale(lowestSell.price, tax) <= avgBuyP + 1e-9;
+      const sellUndercut = lowestSell && liveIt && liveIt.a_live > 0 && liveIt.a_live < lowestSell.price;
+      let sellStatusHtml = '';
+      if (lowestSell) {
+        const zeroWarn = sellAtZeroOrLoss
+          ? ` <span class="neg" style="font-weight:700;">（🚨 實拿 ${fmtExact(netSale(lowestSell.price, tax))} ≤ 成本，賣掉 0 利潤或虧損！最低賺錢價 ${fmtExact(aMinProfit)}）</span>`
+          : '';
+        const ucWarn = sellUndercut
+          ? ` <span class="warn-c">（⚠️ 已被壓價，現 Ask ${fmtExact(liveIt.a_live)}）</span>`
+          : ` <span class="pos">（✅ 排第一檔）</span>`;
+        sellStatusHtml = `<div class="muted mono" style="font-size:11px;">🏷️ 已合併掛賣 ${activeSells.length > 1 ? activeSells.length + ' 筆，最低 ' : ''}${fmtExact(lowestSell.price)} × ${totalListedSellQty} 件${ucWarn}${zeroWarn}</div>`;
+      } else {
+        sellStatusHtml = `<div class="muted mono" style="font-size:11px;">💡 尚未掛賣單｜保本價 ${fmtExact(aBE)} ｜ <strong>最低獲利價 ${fmtExact(aMinProfit)}</strong></div>`;
+      }
+
+      const estNetNow = (liveIt && liveIt.a_live > 0) ? (netSale(stepDown1(liveIt.a_live, first.enh), tax) - avgBuyP) * grp.totalRem : null;
+      const closedAbsentLots = grp.lots.filter(x => x.order && (x.order.isClosedAbsent || x.order.overridden));
+      const lotIdsCsv = grp.lots.map(x => x.orderId).join(',');
+      const likelySelfUseAll = grp.lots.every(x => x.likelySelfUse);
 
       cards.push(`<div class="pos-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div>
-            <strong><span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span> ${lot.enh > 0 ? `<span class="enh-tag">+${lot.enh}</span>` : ''}</strong>
-            <span class="pill green" style="margin-left:6px;">未出清持倉</span>
+            <strong><span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span> ${first.enh > 0 ? `<span class="enh-tag">+${first.enh}</span>` : ''}</strong>
+            <span class="pill green" style="margin-left:6px;">合併持倉${grp.lots.length > 1 ? ' (' + grp.lots.length + '批)' : ''}</span>
+            ${lowestSell ? `<span class="pill purple" style="margin-left:4px;">掛賣中</span>` : ''}
             ${tax > 0.05 ? `<span class="flag-tag flag-red">18%稅</span>` : ''}
-            ${lot.likelySelfUse ? `<span class="flag-tag flag-amber has-tip" data-tip="此物品買入超過 72 小時且無任何賣單紀錄，若為自用材料可點右側忽略自用。">可能為自用？</span>` : ''}
+            ${closedAbsentLots.length ? `<span class="flag-tag flag-amber has-tip" data-tip="跨裝置離線結案，成交量可能未完整捕捉，可點下方修正成交量。">⚠️離線結案</span>` : ''}
+            ${likelySelfUseAll ? `<span class="flag-tag flag-amber has-tip" data-tip="買入超過 72 小時且無任何賣單紀錄，若為自用材料可點忽略。">可能為自用？</span>` : ''}
           </div>
-          <span class="muted mono" style="font-size:11px;">買入 ${fmtTime(Math.floor(lot.buyTs / 1000))} · #${escHtml(lot.orderId)}</span>
+          <span class="muted mono" style="font-size:11px;">最早買入 ${fmtTime(Math.floor(grp.oldestTs / 1000))}</span>
         </div>
         <div class="kv-grid">
-          <div class="kv"><div class="k">買入均價 / 保本賣價</div><div class="v">${fmtGP(lot.buyPrice)} / ${fmtGP(aBE)}</div></div>
-          <div class="kv"><div class="k">未賣件數 / 成本</div><div class="v">${lot.remainingQty} 件 (${fmtGP(lot.buyPrice * lot.remainingQty)})</div></div>
+          <div class="kv"><div class="k">買入均價 / 最低獲利價</div><div class="v">${fmtGP(avgBuyP)} / <span class="pos">${fmtGP(aMinProfit)}</span></div></div>
+          <div class="kv"><div class="k">未賣件數 / 總成本</div><div class="v">${grp.totalRem} 件 (${fmtGP(grp.totalCost)})</div></div>
           <div class="kv"><div class="k">最新 Bid / Ask${estNetNow !== null ? ' · 預估損益' : ''}</div><div class="v">${liveIt ? `${fmtGP(liveIt.b_live)} / ${fmtGP(liveIt.a_live)}` : '--'}${estNetNow !== null ? ` <span class="${estNetNow >= 0 ? 'pos' : 'neg'}">(${fmtGP(estNetNow)})</span>` : ''}</div></div>
         </div>
         ${sellStatusHtml}
         <div class="playbook-box ${pb.cls}">${escHtml(pb.text)}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-          ${liveIt ? `<button class="btn sm" data-open-key="${escAttr(lot.key)}">📈 看行情走勢</button>` : ''}
-          <button class="btn sm amber" data-gist-ignore="${escAttr(lot.orderId)}">🙈 忽略自用</button>
+          ${liveIt ? `<button class="btn sm" data-open-key="${escAttr(first.key)}">📈 看行情走勢</button>` : ''}
+          ${closedAbsentLots.map(l => `<button class="btn sm" data-gist-override="${escAttr(l.orderId)}">✏️ 修量${closedAbsentLots.length > 1 ? ' #' + escHtml(l.orderId.slice(-4)) : ''}</button>`).join('')}
+          <button class="btn sm amber" data-gist-ignore-many="${escAttr(lotIdsCsv)}">🙈 忽略自用</button>
         </div>
       </div>`);
     }
 
-    // Active market listings (buy & sell)
+    // 2) Remaining active orders (active BUYs, plus unmerged active SELLs unless filtered as pure loot sells)
     for (const ao of fifo.activeOrders) {
+      if (ao.isSell && consumedSellIds.has(ao.id)) continue;
+      const isPureLootSell = ao.isSell && !fifo.everBoughtBuckets.has(ao.bucketKey);
+      if (isPureLootSell && hideLootSells) {
+        hiddenLootSellCount += 1;
+        continue;
+      }
+
       const liveIt = liveMap.get(ao.key);
       const dispName = locItemName(ao.itemHrid, ao.itemHrid.replace(/^\/items\//, ''));
       const copyNm = cleanCopyName(dispName);
@@ -2440,7 +2836,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div>
             <strong><span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span> ${ao.enh > 0 ? `<span class="enh-tag">+${ao.enh}</span>` : ''}</strong>
-            <span class="pill ${ao.isSell ? 'purple' : 'blue'}" style="margin-left:6px;">${ao.isSell ? '掛賣中 (Ask)' : '掛買中 (Bid)'}</span>
+            <span class="pill ${ao.isSell ? 'purple' : 'blue'}" style="margin-left:6px;">${ao.isSell ? (isPureLootSell ? '純清倉掛賣' : '掛賣中 (Ask)') : '掛買中 (Bid)'}</span>
             ${posBadge}
           </div>
           <span class="muted mono" style="font-size:11px;">掛單 ${fmtTime(Math.floor(ao.createdAt / 1000))} · #${escHtml(ao.id)}</span>
@@ -2458,15 +2854,24 @@
     }
 
     document.getElementById('autoOpenCnt').textContent = cards.length;
+    document.getElementById('tabOpenCnt').textContent = cards.length;
+    const filtParts = [];
+    if (hiddenLootSellCount > 0) filtParts.push(`已自動隱藏 ${hiddenLootSellCount} 筆純打寶清倉賣單`);
+    if (hiddenDustCount > 0) filtParts.push(`已折疊 ${hiddenDustCount} 筆極小殘渣`);
+    document.getElementById('autoFilterSummary').textContent = filtParts.length
+      ? filtParts.join(' ｜ ')
+      : '同品持倉與掛賣單已自動合併，自用可點卡片右側忽略';
+
     if (!cards.length) {
       openGrid.innerHTML = `<div class="pos-card muted">${(gistCfg.gistId && gistCfg.token)
-        ? '目前 Gist 內尚無進行中掛單或未出清持倉。在電腦或 iPhone 打開 Milky Way Idle 並進入遊戲後，Userscript 會在數秒內自動同步！'
+        ? '目前沒有進行中的搬磚掛單或未出清持倉（純打寶清倉賣單已自動隱藏，可在上方取消勾選檢視）。'
         : '尚未連結 GitHub 私人 Gist。請在上方貼上你的 Gist ID 與 Token 並點「🔗 連結並同步」，即可全自動追蹤 PC 與 iPhone 上的所有掛單與持倉。'}</div>`;
     } else {
       openGrid.innerHTML = cards.join('');
     }
 
     // View 2: FIFO Matched Flips Table
+    const matchedSellIds = new Set(fifo.matchedFlips.map(f => f.sellOrderId));
     document.getElementById('autoMatchedCnt').textContent = fifo.matchedFlips.length;
     const mBody = document.getElementById('autoMatchedBody');
     if (!fifo.matchedFlips.length) {
@@ -2475,12 +2880,18 @@
       mBody.innerHTML = fifo.matchedFlips.map(fl => {
         const dispName = locItemName(fl.itemHrid, fl.itemHrid.replace(/^\/items\//, ''));
         const copyNm = cleanCopyName(dispName);
+        const bOrd = fifo.effOrderById ? fifo.effOrderById.get(fl.buyOrderId) : null;
+        const sOrd = fifo.effOrderById ? fifo.effOrderById.get(fl.sellOrderId) : null;
+        const bCanEdit = bOrd && (bOrd.isClosedAbsent || bOrd.overridden);
+        const sCanEdit = sOrd && (sOrd.isClosedAbsent || sOrd.overridden);
         return `<tr>
           <td class="mono muted" style="font-size:11px;">${fmtTime(Math.floor(fl.sellTs / 1000))}</td>
           <td>
             <strong><span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span></strong>
             ${fl.enh > 0 ? `<span class="enh-tag">+${fl.enh}</span>` : ''}
             ${fl.tax > 0.05 ? `<span class="flag-tag flag-red">18%稅</span>` : ''}
+            ${fl.profitGP === 0 ? `<span class="flag-tag flag-amber has-tip" data-tip="賣價剛好落在整數扣稅保本點，獲利 0 GP！">0利潤保本</span>` : ''}
+            ${(bCanEdit || sCanEdit) ? `<span class="flag-tag flag-amber has-tip" data-tip="含離線結案或已手動校正成交量之訂單，可點右側✏️按鈕微調。">⚠️離線/已修</span>` : ''}
           </td>
           <td class="mono">${fmtGP(fl.buyPrice)} → ${fmtGP(fl.sellPrice)} × ${fl.qty}</td>
           <td class="mono ${fl.profitGP > 0 ? 'pos' : (fl.profitGP < 0 ? 'neg' : 'muted')}" style="font-weight:700;">${fmtGP(fl.profitGP)}</td>
@@ -2488,6 +2899,8 @@
           <td class="mono muted">${fl.holdHours.toFixed(1)}h</td>
           <td>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              ${bCanEdit ? `<button class="btn sm" data-gist-override="${escAttr(fl.buyOrderId)}" data-tip="修正此筆離線結案買單的實際成交量">✏️修買</button>` : ''}
+              ${sCanEdit ? `<button class="btn sm" data-gist-override="${escAttr(fl.sellOrderId)}" data-tip="修正此筆離線結案賣單的實際成交量">✏️修賣</button>` : ''}
               <button class="btn sm" data-gist-ignore="${escAttr(fl.buyOrderId)}" data-tip="將此筆買單標記為自用忽略並重新 FIFO 配對">忽略買</button>
               <button class="btn sm" data-gist-ignore="${escAttr(fl.sellOrderId)}" data-tip="將此筆賣單標記為非搬磚忽略並重新 FIFO 配對">忽略賣</button>
             </div>
@@ -2496,39 +2909,61 @@
       }).join('');
     }
 
-    // View 3: Unmatched Ledger (Self-use buys / Drop sells / Ignored orders)
+    // View 3: Unmatched Ledger (Self-use buys / Drop sells / ALL Closed-absent & Overridden audit rows / Ignored orders)
     const uRows = [];
+    const seenUnmatchedIds = new Set();
     for (const us of fifo.unmatchedSells) {
+      seenUnmatchedIds.add(us.orderId);
       const dispName = locItemName(us.itemHrid, us.itemHrid.replace(/^\/items\//, ''));
+      const alsoMatched = matchedSellIds.has(us.orderId);
       uRows.push({
         sortTs: us.ts,
-        badge: `<span class="pill purple">打寶自賣 / 無買入底</span>`,
+        badge: alsoMatched
+          ? `<span class="pill blue has-tip" data-tip="此筆賣單同時配對了搬磚買單並多賣出部分庫存，為避免誤刪已結算搬磚獲利，一鍵忽略會自動跳過它。">部分溢賣（含搬磚）</span>`
+          : `<span class="pill purple">打寶自賣 / 無買入底</span>`,
         ts: us.ts, dispName, enh: us.enh,
         detail: `賣 ${fmtGP(us.price)} × ${us.qty}（實拿 ${fmtGP(us.netProceedsGP)}）`,
-        statusTxt: us.order.terminal ? '已結束' : '進行中',
-        btnHtml: `<button class="btn sm amber" data-gist-ignore="${escAttr(us.orderId)}">🙈 忽略</button>`
+        statusTxt: us.order.isClosedAbsent ? '⚠️離線結案' : (us.order.terminal ? '已結束' : '進行中'),
+        btnHtml: `<div style="display:flex;gap:4px;flex-wrap:wrap;">${(us.order.isClosedAbsent || us.order.overridden) ? `<button class="btn sm" data-gist-override="${escAttr(us.orderId)}">✏️修量</button>` : ''}${alsoMatched ? `<span class="muted" style="font-size:11px;">已配對保護</span>` : `<button class="btn sm amber" data-gist-ignore="${escAttr(us.orderId)}">🙈 忽略</button>`}</div>`
       });
     }
     for (const lot of fifo.openLots.filter(x => !x.hasSellActivity)) {
+      seenUnmatchedIds.add(lot.orderId);
       const dispName = locItemName(lot.itemHrid, lot.itemHrid.replace(/^\/items\//, ''));
       uRows.push({
         sortTs: lot.buyTs,
         badge: `<span class="pill blue">純買未賣 / 可能自用</span>`,
         ts: lot.buyTs, dispName, enh: lot.enh,
         detail: `買 ${fmtGP(lot.buyPrice)} × ${lot.remainingQty}（花費 ${fmtGP(lot.buyPrice * lot.remainingQty)}）`,
-        statusTxt: lot.order.terminal ? '已買完未賣' : '掛買中',
-        btnHtml: `<button class="btn sm amber" data-gist-ignore="${escAttr(lot.orderId)}">🙈 忽略自用</button>`
+        statusTxt: lot.order.isClosedAbsent ? '⚠️離線結案' : (lot.order.terminal ? '已買完未賣' : '掛買中'),
+        btnHtml: `<div style="display:flex;gap:4px;flex-wrap:wrap;">${(lot.order.isClosedAbsent || lot.order.overridden) ? `<button class="btn sm" data-gist-override="${escAttr(lot.orderId)}">✏️修量</button>` : ''}<button class="btn sm amber" data-gist-ignore="${escAttr(lot.orderId)}">🙈 忽略自用</button></div>`
+      });
+    }
+    // Always surface EVERY closed_absent / manually-overridden order (even if filledQty === 0 or already fully matched) so it is never unreachable!
+    for (const ca of (fifo.closedAbsentOrders || [])) {
+      if (seenUnmatchedIds.has(ca.id)) continue;
+      seenUnmatchedIds.add(ca.id);
+      const dispName = locItemName(ca.itemHrid, ca.itemHrid.replace(/^\/items\//, ''));
+      uRows.push({
+        sortTs: ca.lastUpdatedAt || ca.createdAt,
+        badge: ca.overridden
+          ? `<span class="pill green">✏️ 已手動校正量</span>`
+          : `<span class="pill amber">⚠️ 離線結案核對</span>`,
+        ts: ca.lastUpdatedAt || ca.createdAt, dispName, enh: ca.enh,
+        detail: `${ca.isSell ? '賣' : '買'} ${fmtGP(ca.price)} × ${ca.filledQty}/${ca.orderQty}${ca.overridden ? ' (已修)' : ''}`,
+        statusTxt: ca.filledQty === 0 ? '0 成交（離線結案）' : '已計入 FIFO',
+        btnHtml: `<div style="display:flex;gap:4px;flex-wrap:wrap;"><button class="btn sm" data-gist-override="${escAttr(ca.id)}">✏️修量</button><button class="btn sm amber" data-gist-ignore="${escAttr(ca.id)}">🙈 忽略</button></div>`
       });
     }
     for (const ig of fifo.ignoredOrders) {
       const dispName = locItemName(ig.itemHrid, ig.itemHrid.replace(/^\/items\//, ''));
       uRows.push({
         sortTs: ig.lastUpdatedAt,
-        badge: `<span class="pill">已忽略</span>`,
+        badge: `<span class="pill">已忽略</span>${ig.isClosedAbsent ? ' <span class="flag-tag flag-amber">⚠️離線</span>' : ''}`,
         ts: ig.lastUpdatedAt, dispName, enh: ig.enh,
-        detail: `${ig.isSell ? '賣' : '買'} ${fmtGP(ig.price)} × ${ig.filledQty}/${ig.orderQty}`,
-        statusTxt: ig.terminal ? '已結束' : '進行中',
-        btnHtml: `<button class="btn sm green" data-gist-restore="${escAttr(ig.id)}">↩️ 還原</button>`
+        detail: `${ig.isSell ? '賣' : '買'} ${fmtGP(ig.price)} × ${ig.filledQty}/${ig.orderQty}${ig.overridden ? ' (已修)' : ''}`,
+        statusTxt: ig.isClosedAbsent ? '離線結案' : (ig.terminal ? '已結束' : '進行中'),
+        btnHtml: `<div style="display:flex;gap:4px;flex-wrap:wrap;">${(ig.isClosedAbsent || ig.overridden) ? `<button class="btn sm" data-gist-override="${escAttr(ig.id)}">✏️修量</button>` : ''}<button class="btn sm green" data-gist-restore="${escAttr(ig.id)}">↩️ 還原</button></div>`
       });
     }
     uRows.sort((a, b) => b.sortTs - a.sortTs);
@@ -2545,84 +2980,6 @@
         <td class="muted">${escHtml(r.statusTxt)}</td>
         <td>${r.btnHtml}</td>
       </tr>`).join('');
-    }
-  }
-
-  function renderJournal() {
-    renderAutoLedger();
-    const openList = journal.filter(j => j.status === 'open');
-    const closedList = journal.filter(j => j.status !== 'open');
-    const autoOpenTotal = autoFifoCache ? (autoFifoCache.activeOrders.length + autoFifoCache.openLots.length) : 0;
-    document.getElementById('tabOpenCnt').textContent = openList.length + autoOpenTotal;
-
-    const cal = computePersonalCalibration();
-    const totalProfit = closedList.reduce((s, j) => s + (j.realized_gp || 0), 0);
-    const filledClosed = closedList.filter(j => j.status === 'win' || j.status === 'loss');
-    const winCnt = filledClosed.filter(j => j.realized_gp > 0).length;
-    const actualWinRate = filledClosed.length ? (winCnt / filledClosed.length) : null;
-    const avgPredWin = closedList.length ? (closedList.reduce((s, j) => s + (j.pred_p_win || 0), 0) / closedList.length) : null;
-
-    document.getElementById('journalStats').innerHTML = `
-      <div class="stat-card"><div class="k">累計實戰淨盈虧 (整數扣稅)</div><div class="v ${totalProfit>=0?'pos':'neg'}">${fmtGP(totalProfit)}</div><div class="s">已完成 ${closedList.length} 筆結案（成交 ${filledClosed.length} 筆）</div></div>
-      <div class="stat-card"><div class="k">實戰勝率 vs 模型預估</div><div class="v">${actualWinRate!==null ? fmtPct(actualWinRate) : '--'} <span class="muted" style="font-size:12px;">vs ${avgPredWin!==null ? fmtPct(avgPredWin) : '--'}</span></div><div class="s">未買到撤單率：${closedList.length ? fmtPct(closedList.filter(j=>j.status==='nofill').length/closedList.length) : '--'}</div></div>
-      <div class="stat-card"><div class="k">探針實測被壓週期 τ</div><div class="v">${cal.tauMeasured.toFixed(2)} 小時</div><div class="s">累計觀察 ${cal.totalObsH.toFixed(1)}h / 被壓 ${cal.totalUndercuts} 次</div></div>
-      <div class="stat-card"><div class="k">個人作息倍率 η_user</div><div class="v">${cal.etaUser.toFixed(2)}x</div><div class="s">第 1 筆起漸進校準 (0.05x–1.30x) ｜ 單品記憶 ${cal.perItem.size} 項</div></div>
-    `;
-
-    const grid = document.getElementById('openPositionsGrid');
-    if (!openList.length) {
-      grid.innerHTML = `<div class="pos-card muted">目前沒有進行中的追蹤/探針掛單。請在「🏆 搬磚推薦榜」任一列點 <strong>📌 建倉</strong> 開始追蹤或用小額探針單量測真實 τ！</div>`;
-    } else {
-      grid.innerHTML = openList.map(tr => {
-        const liveIt = computedItems.find(x => x.key === tr.key);
-        const pb = getExitPlaybook(tr, liveIt);
-        const aBE = alignTickCeil(Math.max(1, Number(tr.buy_price) || 1) / (1 - (tr.tax || 0.04)), tr.enh || 0);
-        const jName = locItemName(tr.id, tr.name);
-        return `<div class="pos-card" data-uid="${escAttr(tr.uid)}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div>
-              <strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(jName))}" data-tip="點一下複製物品名稱">${escHtml(jName)}</span> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</strong>
-              <span class="pill ${tr.stage === 'holding' ? 'green' : 'blue'}" style="margin-left:6px;">${tr.stage === 'holding' ? '已買到持有中' : '掛買排隊中'}</span>
-            </div>
-            <span class="muted mono" style="font-size:11px;">建倉 ${fmtTime(tr.created_at)} · 被壓 ${tr.undercuts || 0} 次</span>
-          </div>
-          <div class="kv-grid">
-            <div class="kv"><div class="k">買入價 / 保本參考</div><div class="v">${fmtGP(tr.buy_price)} / ${fmtGP(aBE)}</div></div>
-            <div class="kv"><div class="k">目標賣價 × 件數</div><div class="v">${fmtGP(tr.target_sell)} × ${tr.qty}</div></div>
-            <div class="kv"><div class="k">最新市場 Bid / Ask</div><div class="v">${liveIt ? `${fmtGP(liveIt.b_live)} / ${fmtGP(liveIt.a_live)}` : '--'}</div></div>
-          </div>
-          <div class="playbook-box ${pb.cls}">${escHtml(pb.text)}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${tr.stage === 'bidding' ? `<button class="btn sm primary" data-act="mark-bought" data-uid="${escAttr(tr.uid)}">📦 我已買到</button>` : ''}
-            <button class="btn sm" data-act="inc-undercut" data-uid="${escAttr(tr.uid)}">⚡ 被壓單 +1</button>
-            <button class="btn sm green" data-act="close-win" data-uid="${escAttr(tr.uid)}">✅ 達標完銷</button>
-            <button class="btn sm amber" data-act="close-nofill" data-uid="${escAttr(tr.uid)}">⏳ 未買到撤單</button>
-            <button class="btn sm red" data-act="close-loss" data-uid="${escAttr(tr.uid)}">✂️ 降價/砍倉</button>
-          </div>
-        </div>`;
-      }).join('');
-    }
-
-    const cBody = document.getElementById('closedJournalBody');
-    if (!closedList.length) {
-      cBody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:20px;color:var(--muted);">尚無已結案紀錄</td></tr>`;
-    } else {
-      cBody.innerHTML = closedList.map(tr => {
-        const hrs = Math.max(0.1, ((tr.closed_at || tr.created_at) - tr.created_at) / 3600);
-        const stPill = tr.status === 'nofill' ? `<span class="pill amber">未買到撤單</span>`
-          : (tr.realized_gp > 0 ? `<span class="pill green">獲利完銷</span>` : `<span class="pill red">虧損/砍倉</span>`);
-        const jName = locItemName(tr.id, tr.name);
-        return `<tr>
-          <td class="mono muted" style="font-size:11px;">${fmtTime(tr.closed_at)}</td>
-          <td><strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(jName))}" data-tip="點一下複製物品名稱">${escHtml(jName)}</span></strong> ${tr.enh > 0 ? `<span class="enh-tag">+${tr.enh}</span>` : ''}</td>
-          <td>${stPill}</td>
-          <td class="mono">${fmtGP(tr.buy_price)} → ${tr.sell_price ? fmtGP(tr.sell_price) : '--'} × ${tr.qty}</td>
-          <td class="mono ${tr.realized_gp > 0 ? 'pos' : (tr.realized_gp < 0 ? 'neg' : 'muted')}">${tr.status === 'nofill' ? '0' : `${fmtGP(tr.realized_gp)} (${fmtPct(tr.realized_roi, true)})`}</td>
-          <td class="mono muted">${fmtPct(tr.pred_p_win)} / ${fmtPct(tr.pred_e_r, true)}</td>
-          <td class="mono muted">${tr.undercuts || 0}次 / ${hrs.toFixed(1)}h</td>
-          <td><button class="btn sm" data-del-uid="${escAttr(tr.uid)}">🗑</button></td>
-        </tr>`;
-      }).join('');
     }
   }
 
@@ -2686,39 +3043,76 @@
 
     const pBody = document.getElementById('portfolioBody');
     if (!chosen.length) {
-      pBody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--muted);">目前無通過 v2.2 風控的正期望值組合</td></tr>`;
+      pBody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted);">目前無通過 v2.3 風控的正期望值組合</td></tr>`;
       return;
     }
     pBody.innerHTML = chosen.map((x, idx) => `
-      <tr class="row-item" data-key="${x.it.key}">
+      <tr class="row-item" data-key="${escAttr(x.it.key)}">
         <td class="mono muted">#${idx + 1}</td>
-        <td><strong><span class="copy-name" data-tip="點此列即可自動複製名稱並同時開啟詳情">${locItemName(x.it.id, x.it.name)}</span></strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''} ${x.it.tm && x.it.tm.anchored ? `<span class="flag-tag flag-purple">⚓${x.it.tm.label}</span>` : ''}</td>
+        <td><strong><span class="copy-name" data-tip="點此列即可自動複製名稱並同時開啟詳情">${escHtml(locItemName(x.it.id, x.it.name))}</span></strong> ${x.it.enh > 0 ? `<span class="enh-tag">+${x.it.enh}</span>` : ''} ${x.it.tm && x.it.tm.anchored ? `<span class="flag-tag flag-purple">⚓${escHtml(x.it.tm.label)}</span>` : ''}</td>
         <td class="mono">${x.best.mode === 'front' ? '<span class="pill blue">壓1檔</span>' : '<span class="pill amber">排隊</span>'} ${fmtGP(x.best.b_eff)} → ${fmtGP(x.best.a_eff)}</td>
         <td class="mono">${fmtGP(x.best.c_deploy)} <span class="muted">(${x.best.q_deploy} 件)</span></td>
         <td class="mono">${fmtPct(x.best.p_win)}</td>
         <td class="mono pos">${fmtPct(x.best.e_r, true)}</td>
         <td class="mono pos" style="font-weight:700;">${fmtGP(x.best.est_daily_gp)}/日</td>
-        <td><button class="btn sm" data-track="${x.it.key}">📌 建倉</button></td>
       </tr>
     `).join('');
   }
 
-  // --- Data Loaders ---
+  function refreshCatFilterOptions() {
+    const cats = [...new Set(rawItems.map(x => x.cat))].sort();
+    const selCat = document.getElementById('selCat');
+    const prevCat = selCat.value;
+    selCat.innerHTML = `<option value="all">全部分類 (${rawItems.length})</option>` +
+      cats.map(c => `<option value="${c}">${CAT_LABELS[c] || c}</option>`).join('');
+    if ([...selCat.options].some(o => o.value === prevCat)) selCat.value = prevCat;
+  }
+
+  async function ensureEnhancedLoaded() {
+    if (enhLoaded) return true;
+    if (enhLoadingPromise) return enhLoadingPromise;
+    enhLoadingPromise = (async () => {
+      try {
+        const resp = await fetch(`data/latest_scores_enh.json?t=${Date.now()}`);
+        if (!resp.ok) return false;
+        const payload = await resp.json();
+        const enhItems = payload.items || [];
+        if (enhItems.length) {
+          const existing = new Set(rawItems.map(x => x.key));
+          for (const it of enhItems) {
+            if (!existing.has(it.key)) rawItems.push(it);
+          }
+          enhLoaded = true;
+          refreshCatFilterOptions();
+          recomputeAllClient();
+          return true;
+        }
+        enhLoaded = true;
+        return true;
+      } catch {
+        return false;
+      } finally {
+        enhLoadingPromise = null;
+      }
+    })();
+    return enhLoadingPromise;
+  }
+
+  // --- Data Loaders (v2.3: fast +0 split load with transparent fallback to latest_scores.json) ---
   async function loadCloudData() {
     try {
-      const resp = await fetch(`data/latest_scores.json?t=${Date.now()}`);
+      let resp = await fetch(`data/latest_scores_0.json?t=${Date.now()}`);
+      let loadedSplit = resp.ok;
+      if (!resp.ok) {
+        resp = await fetch(`data/latest_scores.json?t=${Date.now()}`);
+      }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const payload = await resp.json();
       cloudMeta = payload.meta;
       rawItems = payload.items || [];
+      enhLoaded = !loadedSplit || !cloudMeta?.split_scores;
       bucketCache.clear();
-
-      const cats = [...new Set(rawItems.map(x => x.cat))].sort();
-      const selCat = document.getElementById('selCat');
-      const prevCat = selCat.value;
-      selCat.innerHTML = `<option value="all">全部分類 (${rawItems.length})</option>` +
-        cats.map(c => `<option value="${c}">${CAT_LABELS[c] || c}</option>`).join('');
-      if ([...selCat.options].some(o => o.value === prevCat)) selCat.value = prevCat;
+      refreshCatFilterOptions();
 
       const sameH = cloudMeta.same_state_hours ?? cloudMeta.snapshot_count ?? 0;
       const missH = cloudMeta.missing_hours ?? 0;
@@ -2745,14 +3139,14 @@
 
       const dev = cloudMeta.pct_deviating_gt_12pct;
       document.getElementById('stDevDiag').textContent = dev !== null && dev !== undefined
-        ? `均價偏離估值 >12% 占比：${(dev*100).toFixed(1)}%（關區間約 9%，恢復後將驟降）`
+        ? `均價偏離估值 >12% 占比：${(dev*100).toFixed(1)}%（關區間約 9–13%，恢復後將驟降 <3%）`
         : `待收集 market_values.json 後自動監控`;
 
       const calibBanner = document.getElementById('calibBanner');
       if (bandNow === null || bandNow === undefined || sameH < 336) {
         calibBanner.style.display = 'flex';
         calibBanner.innerHTML = (bandNow === null || bandNow === undefined)
-          ? `<span>🚨 <strong>未校準，勿重倉下單（市場 ±10% 區間暫時關閉中）</strong>：30 天正式校準將於官方恢復 ±10% 區間後重新起算；目前列表已套用「改回 10% 區間仍須獲利」防呆檢核，現階段建議僅供觀察或掛小額探針單量測真實 τ。</span>`
+          ? `<span>🚨 <strong>市場 ±10% 區間暫時關閉中（同狀態 ${sameH} 期）</strong>：目前榜單以最新市場現價為主，若標的賣價高過滯後官方估值會標記「⚠️若開10%恐卡價」供你控倉；30 天正式校準將於官方恢復 ±10% 區間後重新起算。</span>`
           : `<span>⏳ <strong>模型校準暖機中（同狀態 ${sameH} / 720 期）</strong>：滿 14～30 天同狀態資料前請以小額測試為主，待回測樣本充足再放大本金。</span>`;
       } else {
         calibBanner.style.display = 'none';
@@ -2775,9 +3169,12 @@
       }
 
       recomputeAllClient();
+      if (!enhLoaded && (document.getElementById('selEnh').value !== '0' || document.getElementById('selPortEnh').value !== '0')) {
+        ensureEnhancedLoaded();
+      }
     } catch (err) {
-      document.getElementById('boardBody').innerHTML = `<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--red);">讀取雲端資料失敗：${escHtml(err && err.message ? err.message : err)}</td></tr>`;
-      renderJournal();
+      document.getElementById('boardBody').innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--red);">讀取雲端資料失敗：${escHtml(err && err.message ? err.message : err)}</td></tr>`;
+      renderAutoLedger();
     }
   }
 
@@ -2871,7 +3268,7 @@
     itemLang = selLangEl.value;
     localStorage.setItem(LS_LANG, itemLang);
     renderBoard();
-    renderJournal();
+    renderAutoLedger();
     renderPortfolio();
     if (activeModalItem && document.getElementById('detailModal').classList.contains('open')) {
       openDetail(activeModalItem.key);
@@ -2880,14 +3277,24 @@
     showToast(`物品顯示與複製語言已切換為：${langLabels[itemLang] || itemLang}`);
   });
 
+  loadUiPrefs();
+
   document.getElementById('btnLiveSync').addEventListener('click', () => syncLiveOfficialApi(false));
   document.getElementById('btnReloadCloud').addEventListener('click', () => loadCloudData().then(() => showToast('已重載雲端資料')));
-  document.querySelectorAll('[data-budget]').forEach(b => b.addEventListener('click', () => { document.getElementById('inpBudget').value = b.dataset.budget; recomputeAllClient(); }));
+  document.querySelectorAll('[data-budget]').forEach(b => b.addEventListener('click', () => { document.getElementById('inpBudget').value = b.dataset.budget; saveUiPrefs(); recomputeAllClient(); }));
 
-  ['inpBudget', 'selLoginH', 'selTauH', 'chkUsePersonal'].forEach(id => document.getElementById(id).addEventListener('change', recomputeAllClient));
+  ['inpBudget', 'selLoginH', 'selTauH', 'chkUsePersonal'].forEach(id => document.getElementById(id).addEventListener('change', () => { saveUiPrefs(); recomputeAllClient(); }));
   ['inpSearch', 'selEnh', 'selCat', 'selMinTurnover', 'selSort', 'chkHideVeto', 'chkHideRisk', 'chkOnlyWatch'].forEach(id => {
     document.getElementById(id).addEventListener('input', () => { currentPage = 1; renderBoard(); });
-    document.getElementById(id).addEventListener('change', () => { currentPage = 1; renderBoard(); });
+    document.getElementById(id).addEventListener('change', () => {
+      saveUiPrefs();
+      currentPage = 1;
+      if (id === 'selEnh' && document.getElementById('selEnh').value !== '0' && !enhLoaded) {
+        ensureEnhancedLoaded().then(() => renderBoard());
+      } else {
+        renderBoard();
+      }
+    });
   });
   document.querySelectorAll('th[data-sort]').forEach(th => th.addEventListener('click', () => {
     const sel = document.getElementById('selSort');
@@ -2903,8 +3310,6 @@
     if (copyEl) { ev.stopPropagation(); copyToClipboard(copyEl.dataset.copy); showToast(`已複製合法報價：${copyEl.dataset.copy}`); return; }
     const starEl = ev.target.closest('[data-star]');
     if (starEl) { ev.stopPropagation(); const k = starEl.dataset.star; watchlist.has(k) ? watchlist.delete(k) : watchlist.add(k); saveWatchlist(); renderBoard(); return; }
-    const trackEl = ev.target.closest('[data-track]');
-    if (trackEl) { ev.stopPropagation(); addJournalEntry(trackEl.dataset.track); return; }
     const openKeyEl = ev.target.closest('[data-open-key]');
     if (openKeyEl) { openDetail(openKeyEl.dataset.openKey); return; }
     const rowEl = ev.target.closest('tr.row-item[data-key]');
@@ -2919,51 +3324,11 @@
       return;
     }
 
-    const actEl = ev.target.closest('[data-act]');
-    if (actEl) {
-      const tr = journal.find(x => x.uid === actEl.dataset.uid);
-      if (!tr) return;
-      const act = actEl.dataset.act;
-      if (act === 'inc-undercut') {
-        tr.undercuts = (tr.undercuts || 0) + 1;
-        saveJournal();
-        recomputeAllClient();
-        showToast(`已記錄被壓單（累計 ${tr.undercuts} 次，已自動更新實測 τ）`);
-      } else if (act === 'mark-bought') {
-        const bp = prompt(`確認實際買入單價（預設 ${tr.buy_price}）：`, String(tr.buy_price));
-        if (bp === null) return;
-        const qt = prompt(`確認實際買入件數（預設 ${tr.qty}）：`, String(tr.qty));
-        if (qt === null) return;
-        tr.buy_price = Math.max(1, Math.round(parseGP(bp)));
-        tr.qty = Math.max(1, parseInt(qt, 10) || tr.qty);
-        tr.stage = 'holding';
-        tr.bought_at = Math.floor(Date.now() / 1000);
-        saveJournal(); renderJournal();
-        showToast('已更新為持有中！請立刻掛上建議限價賣單');
-      } else if (act === 'close-nofill') {
-        tr.status = 'nofill'; tr.closed_at = Math.floor(Date.now() / 1000);
-        tr.realized_gp = 0; tr.realized_roi = 0;
-        saveJournal(); recomputeAllClient();
-        showToast('已記錄未買到撤單');
-      } else if (act === 'close-win' || act === 'close-loss') {
-        const defSell = act === 'close-win' ? tr.target_sell : stepDown1(tr.buy_price, tr.enh || 0);
-        const sp = prompt(`請輸入實際賣出單價（每件取整扣 ${Math.round((tr.tax||0.04)*100)}% 稅）：`, String(defSell));
-        if (sp === null) return;
-        const sellPrice = Math.max(1, Math.round(parseGP(sp)));
-        const netUnit = netSale(sellPrice, tr.tax || 0.04) - tr.buy_price;
-        tr.sell_price = sellPrice;
-        tr.realized_gp = netUnit * tr.qty;
-        tr.realized_roi = netUnit / tr.buy_price;
-        tr.status = tr.realized_gp > 0 ? 'win' : 'loss';
-        tr.closed_at = Math.floor(Date.now() / 1000);
-        saveJournal(); recomputeAllClient();
-        showToast(`已結案！實賺 ${fmtGP(tr.realized_gp)} (${fmtPct(tr.realized_roi, true)})`);
-      }
-      return;
-    }
+    const ovEl = ev.target.closest('[data-gist-override]');
+    if (ovEl) { ev.stopPropagation(); promptOverrideOrderFilled(ovEl.dataset.gistOverride); return; }
 
-    const delEl = ev.target.closest('[data-del-uid]');
-    if (delEl) { journal = journal.filter(x => x.uid !== delEl.dataset.delUid); saveJournal(); recomputeAllClient(); return; }
+    const ignManyEl = ev.target.closest('[data-gist-ignore-many]');
+    if (ignManyEl) { ev.stopPropagation(); setGistOrderIgnored(ignManyEl.dataset.gistIgnoreMany.split(','), true); return; }
 
     const ignEl = ev.target.closest('[data-gist-ignore]');
     if (ignEl) { ev.stopPropagation(); setGistOrderIgnored(ignEl.dataset.gistIgnore, true); return; }
@@ -2975,7 +3340,44 @@
   // Cloud Gist Sync UI wiring
   document.getElementById('inpGistId').value = gistCfg.gistId;
   document.getElementById('inpGistToken').value = gistCfg.token;
-  document.getElementById('chkAutoCalib').addEventListener('change', recomputeAllClient);
+  document.getElementById('chkAutoCalib').addEventListener('change', () => { saveUiPrefs(); recomputeAllClient(); });
+  document.getElementById('chkHideLootSells').addEventListener('change', () => { saveUiPrefs(); renderAutoLedger(); });
+  document.getElementById('chkHideDustLots').addEventListener('change', () => { saveUiPrefs(); renderAutoLedger(); });
+
+  document.getElementById('btnBatchIgnoreLoot').addEventListener('click', () => {
+    const fifo = autoFifoCache || computeFifoSettlement(gistLedger);
+    const matchedSellIds = new Set(fifo.matchedFlips.map(f => f.sellOrderId));
+    const ids = new Set();
+    for (const us of fifo.unmatchedSells) {
+      // NEVER ignore a sell order that also participated in matchedFlips (partial loot + flip sell)
+      if (!matchedSellIds.has(us.orderId) && !fifo.everBoughtBuckets.has(us.bucketKey)) {
+        ids.add(us.orderId);
+      }
+    }
+    for (const ao of fifo.activeOrders) {
+      if (ao.isSell && !matchedSellIds.has(ao.id) && !fifo.everBoughtBuckets.has(ao.bucketKey)) ids.add(ao.id);
+    }
+    if (!ids.size) {
+      showToast('目前沒有可批次忽略的純打寶／清倉賣單');
+      return;
+    }
+    setGistOrderIgnored([...ids], true, `已一鍵忽略 ${ids.size} 筆純打寶／清倉賣單（已自動保護含搬磚配對之賣單）`);
+  });
+
+  document.getElementById('btnGistCompact').addEventListener('click', () => {
+    const beforeCnt = Object.keys(gistLedger.orders).length;
+    const beforeKB = (utf8ByteLength(JSON.stringify(gistLedger)) / 1024).toFixed(1);
+    gistLedger = compactLedger(gistLedger, Date.now(), true);
+    saveGistLedger();
+    const afterCnt = Object.keys(gistLedger.orders).length;
+    const afterKB = (utf8ByteLength(JSON.stringify(gistLedger)) / 1024).toFixed(1);
+    recomputeAllClient();
+    if (gistCfg.gistId && gistCfg.token) {
+      syncGistLedger('compact', true);
+    } else {
+      showToast(`🗜️ 本機瘦身完成：${beforeCnt} → ${afterCnt} 單（${beforeKB} → ${afterKB} KB）`);
+    }
+  });
 
   document.getElementById('btnGistConnect').addEventListener('click', () => {
     gistCfgEpoch += 1;
@@ -3021,7 +3423,6 @@
 
   document.getElementById('mCloseBtn').addEventListener('click', () => document.getElementById('detailModal').classList.remove('open'));
   document.getElementById('detailModal').addEventListener('click', (e) => { if (e.target.id === 'detailModal') document.getElementById('detailModal').classList.remove('open'); });
-  document.getElementById('mTrackBtn').addEventListener('click', () => { if (activeModalItem) addJournalEntry(activeModalItem.key); });
   document.querySelectorAll('#rangeBtns button').forEach(btn => btn.addEventListener('click', () => {
     document.querySelectorAll('#rangeBtns button').forEach(b => b.classList.remove('primary'));
     btn.classList.add('primary');
@@ -3030,24 +3431,19 @@
   }));
 
   document.getElementById('btnCalcPortfolio').addEventListener('click', renderPortfolio);
-  ['inpTotalCap', 'inpSlots', 'selMaxShare', 'selMaxPoolShare', 'selPortEnh'].forEach(id => document.getElementById(id).addEventListener('change', renderPortfolio));
+  ['inpTotalCap', 'inpSlots', 'selMaxShare', 'selMaxPoolShare', 'selPortEnh'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+    saveUiPrefs();
+    if (id === 'selPortEnh' && document.getElementById('selPortEnh').value !== '0' && !enhLoaded) {
+      ensureEnhancedLoaded().then(() => renderPortfolio());
+    } else {
+      renderPortfolio();
+    }
+  }));
 
   document.getElementById('btnExportJournal').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.2', watchlist: [...watchlist], journal }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.3', exportedAt: new Date().toISOString(), watchlist: [...watchlist], gistLedger }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `mwi-flip-journal-${new Date().toISOString().slice(0,10)}.json`; a.click();
-  });
-  document.getElementById('btnImportJournal').addEventListener('click', () => document.getElementById('inpImportFile').click());
-  document.getElementById('inpImportFile').addEventListener('change', async (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    try {
-      const obj = JSON.parse(await file.text());
-      if (Array.isArray(obj.journal)) journal = obj.journal;
-      if (Array.isArray(obj.watchlist)) watchlist = new Set(obj.watchlist);
-      saveJournal(); saveWatchlist(); recomputeAllClient();
-      showToast(`已匯入 ${journal.length} 筆交易紀錄！`);
-    } catch { showToast('備份檔格式錯誤'); }
+    a.download = `mwi-flip-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
   });
 
   loadCloudData().then(() => {
