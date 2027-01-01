@@ -95,6 +95,7 @@
     input[type="text"], input[type="password"], input[type="number"], select { font-size: 16px; }
   }
   input:focus, select:focus { border-color: var(--accent); }
+  .secret-input { -webkit-text-security: disc; }
   .btn {
     background: var(--bg3); color: var(--text); border: 1px solid var(--border);
     padding: 7px 12px; border-radius: 7px; cursor: pointer; font-size: 12px; font-weight: 600;
@@ -430,11 +431,11 @@
       <div class="controls" style="margin-bottom:0; background:rgba(11,16,27,.65);">
         <div class="field" style="flex:1 1 220px;">
           <label class="has-tip" data-tip="你的 GitHub Secret Gist ID（也可直接貼整段 Gist 網址，系統會自動擷取 ID）。">私人 Gist ID（或整段網址） <span class="tip-q">?</span></label>
-          <input type="text" id="inpGistId" autocomplete="off" spellcheck="false" placeholder="例: a1b2c3d4e5f6... 或 https://gist.github.com/..." />
+          <input type="text" id="inpGistId" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="例: a1b2c3d4e5f6... 或 https://gist.github.com/..." />
         </div>
         <div class="field" style="flex:1 1 220px;">
           <label class="has-tip" data-tip="僅需 Gists 讀寫權限的 GitHub Token（推薦 Fine-grained PAT 僅勾 Gists Read &amp; Write）。嚴格只存本機 localStorage，不會寫入任何公開檔案或 console。">GitHub Token（僅存本機） <span class="tip-q">?</span></label>
-          <input type="password" id="inpGistToken" autocomplete="off" spellcheck="false" placeholder="github_pat_... 或 ghp_..." />
+          <input type="text" id="inpGistToken" class="secret-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" placeholder="github_pat_... 或 ghp_..." />
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <button class="btn primary" id="btnGistConnect">🔗 連結並同步</button>
@@ -464,6 +465,7 @@
         <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
           <label class="has-tip" data-tip="自動隱藏「沒有任何買入紀錄」的純賣單（例如清倉打寶／生活技能掉落），不讓清倉賣單洗版你的搬磚持倉區！"><input type="checkbox" id="chkHideLootSells" checked /> 🧹 隱藏純打寶／清倉賣單</label>
           <label class="has-tip" data-tip="隱藏剩餘成本不到 1M GP 且佔原買單不到 5% 的零星殘渣（仍可在下方未配對流水檢視）。"><input type="checkbox" id="chkHideDustLots" checked /> 🧽 折疊極小殘渣持倉（&lt;1M 且 &lt;5%）</label>
+          <label class="has-tip" style="display:inline-flex;align-items:center;gap:5px;" data-tip="填入你的市場總掛單格數。當剩餘空位 ≥ 5 格時，出場建議自動切換為「空位充裕模式」，不再為省格子催你認賠砍買盤！">📦 市場總格數 <input type="number" id="inpMySlots" value="30" min="1" max="60" style="width:58px;padding:3px 6px;font-size:12px;" /></label>
         </div>
         <button class="btn sm amber" id="btnBatchIgnoreLoot" data-tip="一次把所有「未配對打寶自賣」與「無買入紀錄的純清倉掛賣單」全部標記忽略並同步回 Gist，省去一筆筆手動點！">🙈 一鍵忽略全部打寶賣單</button>
       </div>
@@ -1024,6 +1026,7 @@
       setVal('selEnh', p.enh);
       setVal('inpTotalCap', p.totalCap);
       setVal('inpSlots', p.slots);
+      setVal('inpMySlots', p.mySlots);
       setVal('selMaxShare', p.maxShare);
       setVal('selMaxPoolShare', p.maxPoolShare);
       setVal('selPortEnh', p.portEnh);
@@ -1045,6 +1048,7 @@
         enh: val('selEnh'),
         totalCap: val('inpTotalCap'),
         slots: val('inpSlots'),
+        mySlots: val('inpMySlots'),
         maxShare: val('selMaxShare'),
         maxPoolShare: val('selMaxPoolShare'),
         portEnh: val('selPortEnh'),
@@ -2592,11 +2596,13 @@
     };
   }
 
-  // --- No-Sunk-Cost Exit Playbook & Auto-Ledger Renderer ---
-  function getExitPlaybook(tr, liveItem) {
+  // --- Slot-Aware Exit Playbook & Auto-Ledger Renderer ---
+  function getExitPlaybook(tr, liveItem, slotCtx = null) {
     const tax = tr.tax || 0.04;
     const enh = tr.enh || 0;
     const buyP = Math.max(1, Number(tr.buy_price) || 1);
+    const totalCost = Math.max(0, Number(tr.total_cost) || 0);
+    const aMinProfit = tr.min_profit_sell || minProfitableSell(Math.floor(buyP), tax, enh);
     const heldHours = Math.max(0, (Date.now() / 1000 - (tr.bought_at || tr.created_at)) / 3600);
     const aNow = (liveItem && liveItem.a_live > 0) ? liveItem.a_live : tr.target_sell;
     const bNow = (liveItem && liveItem.b_live > 0) ? liveItem.b_live : buyP;
@@ -2607,13 +2613,51 @@
     const rInstant = (netInstantBid - buyP) / buyP;
     const isCrash = liveItem && (liveItem.flags.includes('DOWNTREND_CRASH') || liveItem.g_live <= -0.08);
     const waitGainPct = netInstantBid > 0 ? (netDown1 - netInstantBid) / netInstantBid : 0;
+    const slotsAbundant = slotCtx ? Boolean(slotCtx.abundant) : false;
+    const freeSlots = slotCtx ? slotCtx.freeSlots : 0;
+    const totalSlots = slotCtx ? slotCtx.totalSlots : 30;
 
     if (isCrash) {
       return {
         cls: 'stop',
-        text: `🚨 急跌紅燈（持有 ${heldHours.toFixed(1)}h）：別管原買價！立刻比較「壓1檔掛 ${fmtExact(aDown1)}（實拿 ${fmtExact(netDown1)}）」或直接倒買盤 ${fmtExact(bNow)}（${fmtPct(rInstant,true)}）先換現保本金！`
+        text: `🚨 急跌紅燈（持有 ${heldHours.toFixed(1)}h）：趨勢已轉急跌！先別管原買價，比較「壓1檔掛 ${fmtExact(aDown1)}（實拿 ${fmtExact(netDown1)}，${fmtPct(rDown1,true)}）」或直接倒買盤 ${fmtExact(bNow)}（${fmtPct(rInstant,true)}）先換現保本金！`
       };
     }
+
+    if (slotsAbundant) {
+      if (netDown1 > buyP + 1e-9 && rDown1 >= 0.005) {
+        return {
+          cls: 'go',
+          text: `✅ 獲利出貨（持有 ${heldHours.toFixed(1)}h）：壓 1 檔掛 ${fmtExact(aDown1)}（扣整數稅實拿 ${fmtExact(netDown1)}，實賺 ${fmtPct(rDown1, true)}），可直接落袋。`
+        };
+      }
+      if (netDown1 > buyP + 1e-9) {
+        return {
+          cls: 'go',
+          text: `✅ 微利可出（持有 ${heldHours.toFixed(1)}h · 剩 ${freeSlots}/${totalSlots} 格）：壓 1 檔掛 ${fmtExact(aDown1)} 已略高於成本（實賺 ${fmtPct(rDown1, true)}）；空位充裕也可續掛原價等較好利潤。`
+        };
+      }
+      if (aNow >= aMinProfit) {
+        return {
+          cls: 'hold',
+          text: `⏳ 掛最低獲利價排隊（持有 ${heldHours.toFixed(1)}h · 剩 ${freeSlots}/${totalSlots} 格）：現 Ask ${fmtExact(aNow)} 已達獲利線（再壓 1 檔會變 0 利潤或虧損），空位充裕可直接掛 ${fmtExact(aMinProfit)} 排隊出貨，無須壓價認賠。`
+        };
+      }
+      const gapToProfit = aNow > 0 ? Math.max(0, (aMinProfit - aNow) / aNow) : 0;
+      const listedP = Number(tr.listed_sell) || 0;
+      const suggestP = Math.max(aMinProfit, listedP || aMinProfit);
+      if (heldHours >= 72) {
+        return {
+          cls: 'hold',
+          text: `⏳ 長期佔資提醒（持有 ${(heldHours / 24).toFixed(1)} 天，佔資 ${fmtGP(totalCost)}）：空位充裕（剩 ${freeSlots}/${totalSlots} 格）無須為省格急砍；現 Ask ${fmtExact(aNow)} 距最低獲利價 ${fmtExact(aMinProfit)} 差 ${fmtPct(gapToProfit, true)}，若現金吃緊再考慮壓 1 檔 ${fmtExact(aDown1)}（${fmtPct(rDown1, true)}）回血。`
+        };
+      }
+      return {
+        cls: 'hold',
+        text: `⏳ 空位充裕續掛等回補（持有 ${heldHours.toFixed(1)}h · 剩 ${freeSlots}/${totalSlots} 格）：現 Ask ${fmtExact(aNow)} 距最低獲利價 ${fmtExact(aMinProfit)} 還差 ${fmtPct(gapToProfit, true)}，無須為省格認賠砍單，可續掛 ${fmtExact(suggestP)} 等買盤回補。`
+      };
+    }
+
     if (heldHours < 6 && rDown1 >= 0.015) {
       return {
         cls: 'go',
@@ -2629,8 +2673,8 @@
     return {
       cls: waitGainPct >= 0.025 ? 'go' : 'stop',
       text: waitGainPct >= 0.025
-        ? `⚡ 換格決策（持有 ${heldHours.toFixed(1)}h，不看沉沒成本）：壓 1 檔掛 ${fmtExact(aDown1)}（實拿 ${fmtExact(netDown1)}，對買價 ${fmtPct(rDown1,true)}）仍比立刻砍買盤多拿 ${fmtPct(waitGainPct,true)}，建議跟壓 1 檔優先換回格子。`
-        : `✂️ 換格決策（持有 ${heldHours.toFixed(1)}h）：續掛 ${fmtExact(aDown1)} 只比直接砍買盤 ${fmtExact(bNow)} 多 ${fmtPct(waitGainPct,true)}，為節省掛單格時間可直接市價出清換下一檔更高日賺標的！`
+        ? `⚡ 格數吃緊換格（持有 ${heldHours.toFixed(1)}h · 剩 ${freeSlots}/${totalSlots} 格）：壓 1 檔掛 ${fmtExact(aDown1)}（實拿 ${fmtExact(netDown1)}，對買價 ${fmtPct(rDown1,true)}）仍比立刻砍買盤多拿 ${fmtPct(waitGainPct,true)}，建議跟壓 1 檔換回格子。`
+        : `✂️ 格數吃緊換格（持有 ${heldHours.toFixed(1)}h · 剩 ${freeSlots}/${totalSlots} 格）：續掛 ${fmtExact(aDown1)} 只比直接砍買盤 ${fmtExact(bNow)} 多 ${fmtPct(waitGainPct,true)}，若缺掛單格可直接市價出清換下一檔。`
     };
   }
 
@@ -2703,6 +2747,14 @@
     const liveMap = new Map(computedItems.map(x => [x.key, x]));
     const hideLootSells = document.getElementById('chkHideLootSells')?.checked ?? true;
     const hideDustLots = document.getElementById('chkHideDustLots')?.checked ?? true;
+    const myTotalSlots = Math.max(1, Math.min(60, Math.round(Number(document.getElementById('inpMySlots')?.value) || 30)));
+    const activeSlotsByChar = new Map();
+    for (const o of Object.values(gistLedger.orders || {})) {
+      if (o && !o.terminal) {
+        const cid = String(o.charId || '_');
+        activeSlotsByChar.set(cid, (activeSlotsByChar.get(cid) || 0) + 1);
+      }
+    }
 
     // Group open lots by bucketKey
     const lotsByBucket = new Map();
@@ -2757,11 +2809,15 @@
       const lowestSell = activeSells[0] || null;
       const totalListedSellQty = activeSells.reduce((acc, x) => acc + Math.max(0, x.orderQty - x.filledQty), 0);
       const targetSell = lowestSell ? lowestSell.price : (liveIt && liveIt.c_best ? liveIt.c_best.a_eff : (liveIt && liveIt.a_live > 0 ? stepDown1(liveIt.a_live, first.enh) : aMinProfit));
+      const charUsedSlots = activeSlotsByChar.get(String(first.charId || '_')) || 0;
+      const charFreeSlots = Math.max(0, myTotalSlots - charUsedSlots);
       const pb = getExitPlaybook({
         key: first.key, enh: first.enh, tax,
-        buy_price: avgBuyP, target_sell: targetSell,
+        buy_price: avgBuyP, total_cost: grp.totalCost,
+        min_profit_sell: aMinProfit, listed_sell: lowestSell ? lowestSell.price : 0,
+        target_sell: targetSell,
         created_at: grp.oldestTs / 1000, bought_at: grp.oldestTs / 1000
-      }, liveIt);
+      }, liveIt, { totalSlots: myTotalSlots, usedSlots: charUsedSlots, freeSlots: charFreeSlots, abundant: charFreeSlots >= 5 });
 
       const sellAtZeroOrLoss = lowestSell && netSale(lowestSell.price, tax) <= avgBuyP + 1e-9;
       const sellUndercut = lowestSell && liveIt && liveIt.a_live > 0 && liveIt.a_live < lowestSell.price;
@@ -2855,7 +2911,9 @@
 
     document.getElementById('autoOpenCnt').textContent = cards.length;
     document.getElementById('tabOpenCnt').textContent = cards.length;
-    const filtParts = [];
+    const primaryUsedSlots = activeSlotsByChar.size ? Math.max(...activeSlotsByChar.values()) : 0;
+    const primaryFreeSlots = Math.max(0, myTotalSlots - primaryUsedSlots);
+    const filtParts = [`空位 ${primaryFreeSlots}/${myTotalSlots} 格（${primaryFreeSlots >= 5 ? '充裕模式' : '吃緊模式'}）`];
     if (hiddenLootSellCount > 0) filtParts.push(`已自動隱藏 ${hiddenLootSellCount} 筆純打寶清倉賣單`);
     if (hiddenDustCount > 0) filtParts.push(`已折疊 ${hiddenDustCount} 筆極小殘渣`);
     document.getElementById('autoFilterSummary').textContent = filtParts.length
@@ -3343,6 +3401,12 @@
   document.getElementById('chkAutoCalib').addEventListener('change', () => { saveUiPrefs(); recomputeAllClient(); });
   document.getElementById('chkHideLootSells').addEventListener('change', () => { saveUiPrefs(); renderAutoLedger(); });
   document.getElementById('chkHideDustLots').addEventListener('change', () => { saveUiPrefs(); renderAutoLedger(); });
+  document.getElementById('inpMySlots').addEventListener('change', () => {
+    const el = document.getElementById('inpMySlots');
+    el.value = String(Math.max(1, Math.min(60, Math.round(Number(el.value) || 30))));
+    saveUiPrefs();
+    renderAutoLedger();
+  });
 
   document.getElementById('btnBatchIgnoreLoot').addEventListener('click', () => {
     const fifo = autoFifoCache || computeFifoSettlement(gistLedger);
