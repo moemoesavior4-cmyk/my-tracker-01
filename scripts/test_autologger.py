@@ -790,8 +790,8 @@ def test_site_index_html_and_preservation() -> None:
     us_src_check = USERSCRIPT_PATH.read_text(encoding="utf-8")
     for us_v13_sym in [
         "prunedBeforeTs", "prunedIds", "compactLedger", "repriceSamples", "overrides",
-        "SCRIPT_VERSION = '1.3.0'", "mwi_flip_ledger_v2",
-        "computeUndercutAlerts", "refreshMarketSnapshot", "MARKET_URL", "hold_below_cost", "spread_shrunk",
+        "SCRIPT_VERSION = '1.3.1'", "mwi_flip_ledger_v2",
+        "computeUndercutAlerts", "refreshMarketSnapshot", "MARKET_URL", "hold_below_cost", "spread_shrunk", "ZH_TW_ITEMS",
         "credentials: 'omit'",
     ]:
         assert us_v13_sym in us_src_check, f"Missing v1.3 userscript symbol: {us_v13_sym}"
