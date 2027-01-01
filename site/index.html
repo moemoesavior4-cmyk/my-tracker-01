@@ -717,7 +717,7 @@
         </div>
         <div class="gloss-item">
           <div class="gt"><span class="flag-tag flag-green">🛡底墊</span> vs <span class="flag-tag flag-amber">⚠️賣超賢石底</span></div>
-          <div class="gd"><strong>🛡底墊</strong>＝建議買價在賢石保守接盤價內，下檔有煉金師托底。<br><strong>⚠️賣超賢石底</strong>＝建議賣價高過煉金師自用上限 6% 以上，煉金買盤會縮手、出貨可能較慢。</div>
+          <div class="gd"><strong>🛡底墊</strong>＝建議買價在賢石保守接盤價內，下檔有煉金師托底。<br><strong>⚠️賣超賢石底</strong>＝建議賣價已高過煉金師自用上限（轉化必虧），煉金買盤不會掃貨、只能等一般玩家接手。</div>
         </div>
         <div class="gloss-item">
           <div class="gt"><span class="flag-tag flag-red">🚨賢石下跌</span> / <span class="flag-tag flag-green">💎低於賢石底</span></div>
@@ -2303,8 +2303,8 @@
           if (b.b_eff <= tm.ev_bid * 1.02) {
             tmHtml += ` <span class="flag-tag flag-green has-tip" data-tip="安全氣囊：建議買價 ${fmtGP(b.b_eff)} 在煉金保守地板 ${fmtGP(tm.ev_bid)} 附近或下方，下檔有煉金師托底。">🛡底墊</span>`;
           }
-          if (b.a_eff > tm.ev_ask * 1.06) {
-            tmHtml += ` <span class="flag-tag flag-amber has-tip" data-tip="賢石天花板提醒：建議賣價 ${fmtGP(b.a_eff)} 高於煉金師自用上限 ${fmtGP(tm.ev_ask)}（+${(((b.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金師買下去不如直接買賢石，出貨可能較慢！">⚠️賣超賢石底</span>`;
+          if (b.a_eff > tm.ev_ask * 1.01) {
+            tmHtml += ` <span class="flag-tag flag-amber has-tip" data-tip="賢石天花板提醒：建議賣價 ${fmtGP(b.a_eff)} 已高於煉金師自用上限 ${fmtGP(tm.ev_ask)}（+${(((b.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金師買下去轉化必虧、不如直接買賢石，只能等一般玩家買盤！">⚠️賣超賢石底</span>`;
           }
         }
       }
@@ -2427,8 +2427,9 @@
         const parts = [];
         if (bm0 && bm0.b_eff <= tm.ev_bid * 1.02) parts.push(`✅ 建議買價 ${fmtGP(bm0.b_eff)} 在煉金保守底（${fmtGP(tm.ev_bid)}）內，具備下檔安全氣囊`);
         else if (bm0) parts.push(`ℹ️ 建議買價 ${fmtGP(bm0.b_eff)} 高於煉金保守底 ${fmtPct((bm0.b_eff / tm.ev_bid) - 1, true)}`);
-        if (bm0 && bm0.a_eff > tm.ev_ask * 1.06) parts.push(`⚠️ 建議賣價 ${fmtGP(bm0.a_eff)} 高於煉金上限 ${fmtGP(tm.ev_ask)}（+${(((bm0.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金師不會掃貨，賣單可能偏慢`);
-        else if (bm0) parts.push(`✅ 建議賣價 ${fmtGP(bm0.a_eff)} 仍在煉金可接受區間內，有利煉金買盤接貨`);
+        if (bm0 && bm0.a_eff > tm.ev_ask * 1.01) parts.push(`⚠️ 建議賣價 ${fmtGP(bm0.a_eff)} 已高於煉金自用上限 ${fmtGP(tm.ev_ask)}（+${(((bm0.a_eff/tm.ev_ask)-1)*100).toFixed(1)}%），煉金轉化必虧、不會掃貨，只能等一般玩家買盤`);
+        else if (bm0 && bm0.a_eff <= tm.ev_bid * 1.01) parts.push(`✅ 建議賣價 ${fmtGP(bm0.a_eff)} 在煉金保守底（${fmtGP(tm.ev_bid)}）附近或下方，煉金買盤接貨意願極強`);
+        else if (bm0) parts.push(`ℹ️ 建議賣價 ${fmtGP(bm0.a_eff)} 介於保守底與自用上限（${fmtGP(tm.ev_ask)}）之間，僅自用煉金師會考慮接貨`);
         if (tm.drv_chg_24h !== null && tm.drv_chg_24h <= -0.04) parts.push(`🚨 母體 24h 下跌 ${fmtPct(tm.drv_chg_24h, true)}，小心裝備隨後補跌！`);
         diagTxt = parts.join('；') + '。';
       }
