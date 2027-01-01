@@ -786,10 +786,15 @@ def test_site_index_html_and_preservation() -> None:
     # P0-1: Escaped err.message in loadCloudData catch + renders auto-ledger on failure
     assert "讀取雲端資料失敗：${escHtml(" in script_all, "P0-1 VIOLATION: unescaped err.message in loadCloudData!"
 
-    # v1.2 userscript compaction, prunedIds tombstones & multi-tab merge symbols
+    # v1.3 userscript compaction, prunedIds tombstones, multi-tab merge & passive undercut radar symbols
     us_src_check = USERSCRIPT_PATH.read_text(encoding="utf-8")
-    for us_v12_sym in ["prunedBeforeTs", "prunedIds", "compactLedger", "repriceSamples", "overrides", "SCRIPT_VERSION = '1.2.0'", "mwi_flip_ledger_v2"]:
-        assert us_v12_sym in us_src_check, f"Missing v1.2 userscript symbol: {us_v12_sym}"
+    for us_v13_sym in [
+        "prunedBeforeTs", "prunedIds", "compactLedger", "repriceSamples", "overrides",
+        "SCRIPT_VERSION = '1.3.0'", "mwi_flip_ledger_v2",
+        "computeUndercutAlerts", "refreshMarketSnapshot", "MARKET_URL", "hold_below_cost", "spread_shrunk",
+        "credentials: 'omit'",
+    ]:
+        assert us_v13_sym in us_src_check, f"Missing v1.3 userscript symbol: {us_v13_sym}"
 
     # Every document.getElementById(...) in site/index.html MUST reference an existing DOM id
     id_set = set(ids)
