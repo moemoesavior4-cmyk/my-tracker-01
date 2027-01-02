@@ -251,6 +251,15 @@
     padding: 8px 12px; margin-bottom: 10px; font-size: 12px; color: var(--muted);
   }
   .auto-toolbar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .craft-detail-row > td { background: rgba(11,16,27,.72); padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .craft-buy-box { background: var(--bg2); border: 1px solid rgba(79,156,255,.32); border-radius: 10px; padding: 12px 14px; }
+  .craft-buy-table { width: 100%; min-width: 520px; border-collapse: collapse; margin-top: 8px; }
+  .craft-buy-table th, .craft-buy-table td { padding: 6px 10px; font-size: 12px; border-bottom: 1px solid rgba(37,51,80,.55); position: static; cursor: default; }
+  .craft-star { color: var(--amber); font-size: 16px; font-weight: 700; }
+  tr.craft-row { cursor: pointer; transition: background .12s; }
+  tr.craft-row:hover { background: rgba(79,156,255,.08); }
+  tr.craft-row.tonight-row { background: rgba(255,184,77,.05); }
+  tr.craft-row.tonight-row:hover { background: rgba(255,184,77,.11); }
 </style>
 </head>
 <body>
@@ -304,6 +313,7 @@
     <button class="tab-btn active" data-tab="board">🏆 搬磚推薦榜</button>
     <button class="tab-btn" data-tab="journal">📒 自動記帳 ＆ 持倉出場小幫手 <span class="pill purple" id="tabOpenCnt">0</span></button>
     <button class="tab-btn" data-tab="portfolio">💼 多掛單格本金配置試算</button>
+    <button class="tab-btn" data-tab="craft">⚡ 5分鐘快搓撿漏 <span class="pill" id="tabCraftCnt">-</span></button>
   </div>
 
   <!-- TAB 1: LEADERBOARD -->
@@ -576,6 +586,96 @@
       </table>
     </div>
   </section>
+
+  <!-- TAB 4: v2.6 ULTRA-FAST CRAFT RADAR -->
+  <section id="tab-craft" class="tab-panel">
+    <div class="banner info" id="craftStatusBox" style="display:block; line-height:1.65;">
+      <div id="craftStatusLine1">正在載入 5 分鐘快搓雷達資料...</div>
+      <div id="craftStatusLine2" class="muted" style="font-size:12px; margin-top:4px;">每格上限 100M、單批 ≤5 分鐘、每晚合計 ≤5 分鐘（最多 5 檔）。賣一高過官方估值 10% 以上標示 ⚠️。</div>
+    </div>
+
+    <div class="table-wrap">
+      <table style="min-width:980px;">
+        <thead>
+          <tr>
+            <th data-craft-sort="tonight" style="width:54px;" data-tip="今晚優先排程標記（★）：在 5 分鐘與最多 5 檔預算內，依紙上獲利由高到低挑出。">今晚</th>
+            <th data-craft-sort="name" data-tip="點擊品名即可複製到剪貼簿；點整列展開買料清單。賣一高過官方估值 10% 以上會標示 ⚠️。">品項</th>
+            <th data-craft-sort="qty" data-tip="單批建議件數，同時受限於 25% 日量（含原料可搓量）、單批 5 分鐘與單格 100M 上限。">件數</th>
+            <th data-craft-sort="minutes" data-tip="依目前角色等級、速度、效率與工匠／美食茶估算之實搓時間。">耗時</th>
+            <th data-craft-sort="total_cost" data-tip="左買全部原料（含工匠茶期望減料與不減料本體裝）之總成本。">總料錢</th>
+            <th data-craft-sort="go_price" data-tip="開搓前最後一眼：遊戲內當下賣一必須 ≥ 此合法級距價位，才能確保扣整數稅後毛利 ≥4%。點價格可複製。">開搓價（賣一≥）</th>
+            <th data-craft-sort="keep_price" data-tip="扣整數稅後嚴格大於料錢之最低保本合法賣價。點價格可複製。">保本賣價</th>
+            <th data-craft-sort="dump" data-tip="若搓完立刻砸給當下買一的預估毛利／虧損率（硬門檻最多虧 5%）。">砸買一</th>
+            <th data-craft-sort="expect" data-tip="預估實得 ＝ 紙上獲利（取現在與 4 日中位較小毛利）× 0.7 保守折數。">預估實得（×0.7）</th>
+            <th style="width:155px; cursor:default;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="craftBody">
+          <tr><td colspan="10" style="text-align:center; padding:28px; color:var(--muted);">切換至此分頁時自動載入快搓資料...</td></tr>
+        </tbody>
+      </table>
+      <div class="muted" style="font-size:12px; padding:10px 14px; border-top:1px solid var(--border); background:rgba(11,16,27,.45);">
+        頁面最多會慢一個多小時。料買齊後，用「實付料錢 ÷ 件數 × 1.084」對照遊戲內當下賣一，不到開搓價就先不搓。
+      </div>
+    </div>
+
+    <details class="unmatched-box" id="craftLogDetails" open>
+      <summary>
+        <span>📝 快搓實戰驗收計分板（放大／停手追蹤） <span class="pill blue" id="craftDecisionBadge">⏳ 實戰驗證中 (0/30 批)</span></span>
+        <span class="muted" style="font-size:12px; font-weight:400;">資料存於本機瀏覽器 localStorage（mwi_fast_craft_log_v1）｜滿 30 批且 ≥15 晚驗收</span>
+      </summary>
+      <div class="status-bar" id="craftLogKpi" style="margin-bottom:12px;"></div>
+      <div class="controls" style="margin-bottom:12px; background:rgba(11,16,27,.6);">
+        <div class="field">
+          <label>日期</label>
+          <input type="text" id="inpCraftLogDate" placeholder="YYYY-MM-DD" style="width:115px;" />
+        </div>
+        <div class="field" style="flex:1 1 150px;">
+          <label>品項名稱</label>
+          <input type="text" id="inpCraftLogItem" placeholder="例: 奇幻寶箱鑰匙" />
+        </div>
+        <div class="field">
+          <label>件數</label>
+          <input type="number" id="inpCraftLogQty" min="1" placeholder="51" style="width:82px;" />
+        </div>
+        <div class="field">
+          <label>開搓時紙上獲利 (GP / M)</label>
+          <input type="text" id="inpCraftLogPaper" placeholder="例: 6.2M" style="width:130px;" />
+        </div>
+        <div class="field">
+          <label>實付總料錢 (GP / M)</label>
+          <input type="text" id="inpCraftLogCost" placeholder="例: 98.4M" style="width:130px;" />
+        </div>
+        <div class="field">
+          <label>賣出實拿 (GP / M)</label>
+          <input type="text" id="inpCraftLogRev" placeholder="例: 103.5M" style="width:130px;" />
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <button class="btn primary" id="btnCraftLogAdd">➕ 新增紀錄</button>
+          <button class="btn" id="btnCraftLogExport">⬇️ 匯出 JSON</button>
+          <button class="btn red" id="btnCraftLogClear">🗑️ 清空</button>
+        </div>
+      </div>
+      <div class="table-wrap" style="border:none;">
+        <table style="min-width:820px;">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>品項</th>
+              <th>件數</th>
+              <th>實付料錢</th>
+              <th>賣出實拿</th>
+              <th>實得損益</th>
+              <th>紙上獲利</th>
+              <th>實現率</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="craftLogBody"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
 </div>
 
 <!-- DETAIL MODAL -->
@@ -787,6 +887,7 @@
   const LS_LANG = 'mwi_flip_item_lang_v1';
   const LS_GIST_CFG = 'mwi_flip_gist_cfg_v1';
   const LS_GIST_LEDGER = 'mwi_flip_gist_ledger_v1';
+  const LS_CRAFT_LOG = 'mwi_fast_craft_log_v1';
   const GIST_SCHEMA = 'mwi_flip_ledger_v2';
   const GIST_LEGACY_SCHEMA = 'mwi_flip_ledger_v1';
   const GIST_FILENAME = 'mwi_flip_ledger.json';
@@ -2514,7 +2615,7 @@
       ['賣方倒貨 / 買方掃貨', `${Math.round(it.s_bid*100)}% / ${Math.round((1-it.s_bid)*100)}%`, '賣方倒貨＝有人直接賣給買單（幫你買到）；買方掃貨＝有人直接買走賣單（幫你賣掉）。越接近 50% / 50% 越容易雙邊成交！'],
       ['參考價趨勢 7d / 24h / Live', `${fmtPct(it.g_7d,true)} / ${fmtPct(it.g_24h_p,true)} / ${fmtPct(it.g_live,true)}`, '過去 7 天、24 小時及即時價格的漲跌幅，用來判斷盤整／緩漲／過熱／急跌。'],
       ['有效樣本 N_eff / 買成交', bm ? `${bm.n_eff.toFixed(1)} / ${bm.n_eff_buy.toFixed(1)}` : '--', '歷史回測累積的獨立有效樣本數，越大代表勝率估計越穩健。'],
-      ['強制出清預估 r_fail', bm ? fmtPct(bm.r_fail, true) : '--', '萬一買到後 24 小時內賣不掉、被迫直接砍給買盤認賠時的預估虧損率。'],
+      ['強制出清預估 r_fail', bm ? fmtPct(bm.r_fail, true) : '--', '如果買到後 24 小時內賣不掉、被迫直接砍給買盤認賠時的預估虧損率。'],
       ['參考價波動率 σ_24h', fmtPct(it.sigma_24h), '24 小時價格震盪幅度。波動太大容易買了就被套牢，模型會適當扣分。'],
       ['雙向平衡 / 流動性', `${it.f_balance.toFixed(2)} / ${it.f_liq.toFixed(2)}`, '兩項皆為 0～1 分。雙向平衡越高代表買賣兩邊都有人成交；流動性越高代表成交金額大且每小時都有交易。']
     ].map(([k, v, tip]) => `<div class="kv has-tip" data-tip="${tip}"><div class="k">${k} <span class="tip-q">?</span></div><div class="v">${v}</div></div>`).join('');
@@ -3198,6 +3299,327 @@
     return enhLoadingPromise;
   }
 
+  // --- Tab 4: v2.6 Ultra-Fast Craft Radar & Local Verification Log ---
+  let fastCraftData = null;
+  let fastCraftLoaded = false;
+  let fastCraftLoading = false;
+  let fastCraftError = '';
+  let craftSortKey = 'tonight';
+  let craftSortDir = 'desc';
+  const craftExpandedHrids = new Set();
+
+  function loadCraftLogs() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(LS_CRAFT_LOG) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+  let craftLogs = loadCraftLogs();
+  function saveCraftLogs() {
+    try { localStorage.setItem(LS_CRAFT_LOG, JSON.stringify(craftLogs)); } catch {}
+  }
+  function parseCraftAmount(str) {
+    if (typeof str === 'number') return isFinite(str) ? str : NaN;
+    const s = String(str || '').trim().toUpperCase().replace(/,/g, '');
+    if (!s) return NaN;
+    const m = s.match(/^(-?[\d.]+)\s*([KMBT]?)$/);
+    if (!m) return NaN;
+    const mult = { '': 1, K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[m[2]];
+    const val = parseFloat(m[1]) * mult;
+    return isFinite(val) ? val : NaN;
+  }
+  function todayIsoLocal() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  function craftDisplayName(row) {
+    return row && row.hrid ? locItemName(row.hrid, row.name || row.hrid) : (row?.name || '');
+  }
+
+  async function loadFastCraftData(silent = false) {
+    if (fastCraftLoading) return;
+    fastCraftLoading = true;
+    try {
+      const resp = await fetch(`data/latest_fast_craft.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) {
+        fastCraftData = null;
+        fastCraftLoaded = true;
+        fastCraftError = resp.status === 404
+          ? '尚未產生快搓資料檔（等待下次排程產出 site/data/latest_fast_craft.json）'
+          : `讀取快搓資料失敗（HTTP ${resp.status}）`;
+        document.getElementById('tabCraftCnt').textContent = '0';
+        renderFastCraft();
+        return;
+      }
+      const json = await resp.json();
+      fastCraftData = json;
+      fastCraftLoaded = true;
+      fastCraftError = '';
+      const cnt = Array.isArray(json.rows) ? json.rows.length : 0;
+      const pill = document.getElementById('tabCraftCnt');
+      pill.textContent = String(cnt);
+      pill.className = cnt > 0 ? 'pill green' : 'pill';
+      renderFastCraft();
+    } catch (err) {
+      fastCraftData = null;
+      fastCraftLoaded = true;
+      fastCraftError = `讀取快搓資料失敗：${err && err.message ? err.message : '網路錯誤'}`;
+      document.getElementById('tabCraftCnt').textContent = '!';
+      renderFastCraft();
+      if (!silent) showToast(`⚠️ ${fastCraftError}`);
+    } finally {
+      fastCraftLoading = false;
+    }
+  }
+
+  function renderFastCraft() {
+    const line1 = document.getElementById('craftStatusLine1');
+    const line2 = document.getElementById('craftStatusLine2');
+    const tbody = document.getElementById('craftBody');
+    const SKILL_ZH = {
+      cheesesmithing: '乳酪鍛造',
+      crafting: '製作',
+      tailoring: '縫紉',
+      cooking: '烹飪',
+      brewing: '沖泡'
+    };
+
+    if (!fastCraftLoaded) {
+      line1.textContent = '正在載入 5 分鐘快搓雷達資料...';
+      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:28px; color:var(--muted);">資料載入中...</td></tr>`;
+      return;
+    }
+    if (!fastCraftData || fastCraftError) {
+      line1.innerHTML = `<span class="warn-c">${escHtml(fastCraftError || '暫無快搓資料')}</span>`;
+      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:28px; color:var(--muted);">${escHtml(fastCraftError || '尚無資料')}</td></tr>`;
+      return;
+    }
+
+    const rows = Array.isArray(fastCraftData.rows) ? fastCraftData.rows : [];
+    const cnt = Number(fastCraftData.count ?? rows.length);
+    const allSpeeds = fastCraftData.total_qualified_all_speeds;
+    const allTxt = (allSpeeds !== undefined && allSpeeds !== null) ? `；全速 15m 合格共 ${allSpeeds} 檔` : '';
+    const taxPct = Math.round((Number(fastCraftData.tax) || 0.04) * 100);
+    const tsTxt = fastCraftData.api_ts ? fmtTime(fastCraftData.api_ts) : '--';
+    const recDate = fastCraftData.recipes_date || '--';
+
+    line1.innerHTML = `<strong>合格 ${cnt} 檔</strong>（只列 ≤5 分鐘、時薪 ≥60M/h、毛利 ≥4% 之舊品${escHtml(allTxt)}）。平靜期約兩三天亮 1～2 檔（&lt;1 分鐘賺 ~3M），改版亂期約亮 3～5 檔（~2 分鐘賺 7M～10M）。<span class="muted mono" style="font-size:11px; margin-left:8px;">快照 ${escHtml(tsTxt)} ｜ 配方 ${escHtml(recDate)} ｜ 稅率 ${taxPct}%</span>`;
+    line2.textContent = '每格上限 100M、單批 ≤5 分鐘、每晚合計 ≤5 分鐘（最多 5 檔）。賣一高過官方估值 10% 以上標示 ⚠️。';
+
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:30px; color:var(--muted);">目前沒有同時符合「≤5 分鐘、時薪 ≥60M/h、毛利 ≥4%、砸買一 ≥-5%、舊品」的快搓標的（平靜期多數時段冷清屬正常現象，去打怪即可）。</td></tr>`;
+      return;
+    }
+
+    const sorted = rows.slice().sort((a, b) => {
+      const mul = craftSortDir === 'asc' ? 1 : -1;
+      if (craftSortKey === 'tonight') {
+        const ta = a.tonight ? 1 : 0;
+        const tb = b.tonight ? 1 : 0;
+        if (ta !== tb) return (ta - tb) * mul;
+        return (Number(b.paper) || 0) - (Number(a.paper) || 0);
+      }
+      if (craftSortKey === 'name') {
+        return craftDisplayName(a).localeCompare(craftDisplayName(b), itemLang === 'en' ? 'en' : 'zh-Hant') * mul;
+      }
+      const va = Number(a[craftSortKey]) || 0;
+      const vb = Number(b[craftSortKey]) || 0;
+      if (va !== vb) return (va - vb) * mul;
+      return (Number(b.paper) || 0) - (Number(a.paper) || 0);
+    });
+
+    tbody.innerHTML = sorted.map(r => {
+      const dispName = craftDisplayName(r);
+      const copyNm = cleanCopyName(dispName);
+      const isOpen = craftExpandedHrids.has(r.hrid);
+      const dumpVal = Number(r.dump) || 0;
+      const dumpCls = dumpVal >= 0 ? 'pos' : (dumpVal <= -0.03 ? 'warn-c' : 'muted');
+      const totalCost = Number(r.total_cost) || Math.round((Number(r.unit_cost) || 0) * (Number(r.qty) || 0));
+      const gph = Number(r.gph) || 0;
+      const skillLabel = SKILL_ZH[r.skill] || r.skill || '';
+      const ovBadge = r.over_value
+        ? ` <span class="flag-tag flag-amber has-tip" data-tip="目前賣一高過官方估值 10% 以上，若官方恢復 ±10% 限價帶可能受壓，請確認毛利與流動性。">⚠️超估值</span>`
+        : '';
+
+      let detailHtml = '';
+      if (isOpen) {
+        const buyRows = Array.isArray(r.buy) ? r.buy : [];
+        const buyTrs = buyRows.map(entry => {
+          const bName = String(entry[0] || '');
+          const bQty = Number(entry[1]) || 0;
+          const bAsk = Number(entry[2]) || 0;
+          const isUp = Boolean(entry[3]);
+          const isFoodSkill = r.skill === 'cooking' || r.skill === 'brewing';
+          const tag = isUp
+            ? `<span class="flag-tag flag-purple">本體裝（不減料）</span>`
+            : (isFoodSkill
+                ? `<span class="flag-tag flag-cyan">原料</span>`
+                : `<span class="flag-tag flag-cyan">原料（含 +5% 防方差）</span>`);
+          return `<tr>
+            <td><strong><span class="copy-name" data-copy-name="${escAttr(cleanCopyName(bName))}" data-tip="點一下複製原料名稱">${escHtml(bName)}</span></strong> ${tag}</td>
+            <td class="mono" style="font-weight:700;">${fmtExact(bQty)} 件</td>
+            <td class="mono copy-price" data-copy="${bAsk}" title="點複製賣一參考價">${fmtExact(bAsk)}</td>
+            <td class="mono muted">${fmtGP(bQty * bAsk)}</td>
+          </tr>`;
+        }).join('');
+        const coinLine = (Number(r.coin_cost) || 0) > 0
+          ? `<tr>
+              <td><strong>金幣手續費</strong> <span class="flag-tag flag-amber">直接消耗，無需於市場購買</span></td>
+              <td class="mono" style="font-weight:700;">${fmtExact(r.coin_cost)} GP</td>
+              <td class="mono muted">1</td>
+              <td class="mono muted">${fmtGP(r.coin_cost)}</td>
+            </tr>`
+          : '';
+        detailHtml = `<tr class="craft-detail-row"><td colspan="10">
+          <div class="craft-buy-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <strong>🛒 買料清單 — ${escHtml(dispName)} × ${r.qty} 件（單件料錢 ${fmtExact(r.unit_cost)}）</strong>
+              <span class="mono muted" style="font-size:12px;">
+                現在毛利 <strong class="pos">${fmtPct(r.now, true)}</strong> ｜
+                4日中位 <strong class="pos">${fmtPct(r.med, true)}</strong> ｜
+                砸買一 <strong class="${dumpCls}">${fmtPct(dumpVal, true)}</strong> ｜
+                紙上獲利 <strong class="pos">${fmtGP(r.paper)}</strong> ｜
+                有效時薪 <strong class="pos">${fmtGP(gph)}/h</strong> ｜
+                盤口 B:${fmtExact(r.bid)} / A:${fmtExact(r.ask)}
+              </span>
+            </div>
+            <table class="craft-buy-table">
+              <thead>
+                <tr>
+                  <th>原料品名（點擊複製）</th>
+                  <th>建議買入件數</th>
+                  <th>賣一參考價</th>
+                  <th>參考小計</th>
+                </tr>
+              </thead>
+              <tbody>${buyTrs}${coinLine}</tbody>
+            </table>
+          </div>
+        </td></tr>`;
+      }
+
+      return `<tr class="craft-row ${r.tonight ? 'tonight-row' : ''}" data-craft-hrid="${escAttr(r.hrid)}">
+        <td style="text-align:center;">${r.tonight ? '<span class="craft-star" title="今晚優先做">★</span>' : '<span class="muted">-</span>'}</td>
+        <td>
+          <div class="item-title">
+            <span class="copy-name" data-copy-name="${escAttr(copyNm)}" data-tip="點一下複製物品名稱">${escHtml(dispName)}</span>${ovBadge}
+          </div>
+          <span class="sub-txt">${escHtml(skillLabel)} · 毛利 現${fmtPct(r.now, true)} / 4d${fmtPct(r.med, true)} · ${fmtGP(gph)}/h</span>
+        </td>
+        <td class="mono" style="font-weight:700;">${r.qty}</td>
+        <td class="mono">${Number(r.minutes).toFixed(1)}m</td>
+        <td class="mono">${fmtGP(totalCost)}<span class="sub-txt mono">單件 ${fmtGP(r.unit_cost)}</span></td>
+        <td class="mono"><span class="copy-price" data-copy="${r.go_price}" title="點複製開搓價">${fmtExact(r.go_price)}</span><span class="sub-txt mono muted">現賣一 ${fmtExact(r.ask)}</span></td>
+        <td class="mono"><span class="copy-price" data-copy="${r.keep_price}" title="點複製保本賣價">${fmtExact(r.keep_price)}</span></td>
+        <td class="mono ${dumpCls}">${fmtPct(dumpVal, true)}</td>
+        <td class="mono pos" style="font-weight:700;">${fmtGP(r.expect)}<span class="sub-txt mono muted">紙上 ${fmtGP(r.paper)}</span></td>
+        <td>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            <button class="btn sm ${isOpen ? 'primary' : ''}" data-craft-toggle="${escAttr(r.hrid)}">${isOpen ? '收合清單' : '買料清單'}</button>
+            <button class="btn sm green" data-craft-log-prefill="${escAttr(r.hrid)}">📝 記帳</button>
+          </div>
+        </td>
+      </tr>${detailHtml}`;
+    }).join('');
+  }
+
+  function renderCraftLog() {
+    const batches = craftLogs.length;
+    const nights = new Set(craftLogs.map(e => String(e.date || '').slice(0, 10)).filter(Boolean)).size;
+    let totalRealized = 0;
+    let totalPaper = 0;
+    let worstBatch = null;
+    for (const e of craftLogs) {
+      const real = (Number(e.rev) || 0) - (Number(e.cost) || 0);
+      const pap = Number(e.paper) || 0;
+      totalRealized += real;
+      totalPaper += pap;
+      if (worstBatch === null || real < worstBatch) worstBatch = real;
+    }
+    const ratio = totalPaper > 0 ? totalRealized / totalPaper : null;
+
+    const badge = document.getElementById('craftDecisionBadge');
+    const hitStop = totalRealized <= -15_000_000 || (batches >= 10 && ratio !== null && ratio < 0.30);
+    const hitScale = !hitStop && batches >= 30 && nights >= 15 && ratio !== null && ratio >= 0.50 && totalRealized > 0 && worstBatch !== null && worstBatch > -10_000_000;
+    if (hitStop) {
+      badge.textContent = '🔴 觸發停手線';
+      badge.className = 'pill red';
+    } else if (hitScale) {
+      badge.textContent = '🟢 達標！可評估放大至 300M/格';
+      badge.className = 'pill green';
+    } else {
+      badge.textContent = `⏳ 實戰驗證中 (${batches}/30 批)`;
+      badge.className = 'pill amber';
+    }
+
+    document.getElementById('craftLogKpi').innerHTML = `
+      <div class="stat-card">
+        <div class="k">已完成批數 / 涵蓋晚數</div>
+        <div class="v">${batches} 批 / ${nights} 晚</div>
+        <div class="s">放大門檻：滿 30 批且 ≥15 晚</div>
+      </div>
+      <div class="stat-card">
+        <div class="k">累計實得損益</div>
+        <div class="v ${totalRealized >= 0 ? 'pos' : 'neg'}">${batches ? fmtGP(totalRealized) : '--'}</div>
+        <div class="s">停手線：累計虧達 -15M</div>
+      </div>
+      <div class="stat-card">
+        <div class="k">實得 ÷ 紙上實現率</div>
+        <div class="v ${ratio !== null ? (ratio >= 0.5 ? 'pos' : (ratio < 0.3 ? 'neg' : 'warn-c')) : ''}">${ratio !== null ? fmtPct(ratio) : '--'}</div>
+        <div class="s">累計紙上 ${batches ? fmtGP(totalPaper) : '--'}（放大 ≥50%／停手 &lt;30%）</div>
+      </div>
+      <div class="stat-card">
+        <div class="k">單批最差損益</div>
+        <div class="v ${worstBatch !== null ? (worstBatch > -10_000_000 ? '' : 'neg') : ''}">${worstBatch !== null ? fmtGP(worstBatch) : '--'}</div>
+        <div class="s">放大門檻：無單批虧超過 -10M</div>
+      </div>
+    `;
+
+    const body = document.getElementById('craftLogBody');
+    if (!batches) {
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:18px; color:var(--muted);">尚無快搓實戰紀錄。點上方表格右側「📝 記帳」即可自動帶入品項、件數與紙上獲利。</td></tr>`;
+      return;
+    }
+
+    const sortedLogs = craftLogs.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    body.innerHTML = sortedLogs.map(e => {
+      const real = (Number(e.rev) || 0) - (Number(e.cost) || 0);
+      const pap = Number(e.paper) || 0;
+      const rPct = pap > 0 ? real / pap : null;
+      return `<tr>
+        <td class="mono muted">${escHtml(e.date || '--')}</td>
+        <td><strong>${escHtml(e.item || '')}</strong></td>
+        <td class="mono">${fmtExact(e.qty)}</td>
+        <td class="mono">${fmtGP(e.cost)}</td>
+        <td class="mono">${fmtGP(e.rev)}</td>
+        <td class="mono ${real >= 0 ? 'pos' : 'neg'}" style="font-weight:700;">${fmtGP(real)}</td>
+        <td class="mono muted">${fmtGP(pap)}</td>
+        <td class="mono ${rPct !== null ? (rPct >= 0.5 ? 'pos' : (rPct < 0.3 ? 'neg' : 'warn-c')) : 'muted'}">${rPct !== null ? fmtPct(rPct) : '--'}</td>
+        <td><button class="btn sm red" data-craft-log-del="${escAttr(e.id)}">刪除</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  function prefillCraftLogFromRow(hrid) {
+    const rows = (fastCraftData && Array.isArray(fastCraftData.rows)) ? fastCraftData.rows : [];
+    const r = rows.find(x => x.hrid === hrid);
+    if (!r) return;
+    document.getElementById('inpCraftLogDate').value = todayIsoLocal();
+    document.getElementById('inpCraftLogItem').value = craftDisplayName(r);
+    document.getElementById('inpCraftLogQty').value = String(r.qty || 1);
+    document.getElementById('inpCraftLogPaper').value = String(Math.round(Number(r.paper) || 0));
+    document.getElementById('inpCraftLogCost').value = String(Math.round(Number(r.total_cost) || 0));
+    document.getElementById('inpCraftLogRev').value = '';
+    const det = document.getElementById('craftLogDetails');
+    det.open = true;
+    det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    document.getElementById('inpCraftLogRev').focus();
+    showToast(`已帶入「${craftDisplayName(r)}」× ${r.qty}，請填入賣出實拿後按新增`);
+  }
+
   // --- Data Loaders (v2.3: fast +0 split load with transparent fallback to latest_scores.json) ---
   async function loadCloudData() {
     try {
@@ -3310,7 +3732,70 @@
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'craft' && !fastCraftLoaded) {
+        loadFastCraftData(false);
+      }
     });
+  });
+
+  document.querySelectorAll('th[data-craft-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+      const k = th.dataset.craftSort;
+      if (craftSortKey === k) {
+        craftSortDir = craftSortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        craftSortKey = k;
+        craftSortDir = (k === 'name' || k === 'minutes') ? 'asc' : 'desc';
+      }
+      renderFastCraft();
+    });
+  });
+
+  document.getElementById('inpCraftLogDate').value = todayIsoLocal();
+  renderCraftLog();
+
+  document.getElementById('btnCraftLogAdd').addEventListener('click', () => {
+    const dt = String(document.getElementById('inpCraftLogDate').value || '').trim() || todayIsoLocal();
+    const item = String(document.getElementById('inpCraftLogItem').value || '').trim();
+    const qty = Math.floor(Number(document.getElementById('inpCraftLogQty').value));
+    const paper = parseCraftAmount(document.getElementById('inpCraftLogPaper').value);
+    const cost = parseCraftAmount(document.getElementById('inpCraftLogCost').value);
+    const rev = parseCraftAmount(document.getElementById('inpCraftLogRev').value);
+    if (!item || !isFinite(qty) || qty <= 0 || !isFinite(cost) || cost <= 0 || !isFinite(rev) || rev < 0 || !isFinite(paper)) {
+      showToast('⚠️ 請完整填寫品項、件數、紙上獲利、實付總料錢與賣出實拿');
+      return;
+    }
+    craftLogs.push({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      ts: Date.now(),
+      date: dt,
+      item,
+      qty,
+      paper: Math.round(paper),
+      cost: Math.round(cost),
+      rev: Math.round(rev)
+    });
+    saveCraftLogs();
+    renderCraftLog();
+    document.getElementById('inpCraftLogRev').value = '';
+    showToast(`✅ 已記錄「${item}」實得 ${fmtGP(rev - cost)}`);
+  });
+
+  document.getElementById('btnCraftLogExport').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ version: '2.6', exportedAt: new Date().toISOString(), entries: craftLogs }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `mwi-fast-craft-log-${todayIsoLocal()}.json`;
+    a.click();
+  });
+
+  document.getElementById('btnCraftLogClear').addEventListener('click', () => {
+    if (!craftLogs.length) return;
+    if (!confirm(`確定要清空全部 ${craftLogs.length} 筆快搓實戰紀錄嗎？建議先按匯出 JSON 備份。`)) return;
+    craftLogs = [];
+    saveCraftLogs();
+    renderCraftLog();
+    showToast('已清空快搓實戰紀錄');
   });
 
   document.getElementById('btnGlossary').addEventListener('click', () => document.getElementById('glossaryModal').classList.add('open'));
@@ -3370,6 +3855,7 @@
     renderBoard();
     renderAutoLedger();
     renderPortfolio();
+    if (fastCraftLoaded) renderFastCraft();
     if (activeModalItem && document.getElementById('detailModal').classList.contains('open')) {
       openDetail(activeModalItem.key);
     }
@@ -3380,7 +3866,10 @@
   loadUiPrefs();
 
   document.getElementById('btnLiveSync').addEventListener('click', () => syncLiveOfficialApi(false));
-  document.getElementById('btnReloadCloud').addEventListener('click', () => loadCloudData().then(() => showToast('已重載雲端資料')));
+  document.getElementById('btnReloadCloud').addEventListener('click', () => {
+    loadCloudData().then(() => showToast('已重載雲端資料'));
+    loadFastCraftData(true);
+  });
   document.querySelectorAll('[data-budget]').forEach(b => b.addEventListener('click', () => { document.getElementById('inpBudget').value = b.dataset.budget; saveUiPrefs(); recomputeAllClient(); }));
 
   ['inpBudget', 'selLoginH', 'selTauH', 'chkUsePersonal'].forEach(id => document.getElementById(id).addEventListener('change', () => { saveUiPrefs(); recomputeAllClient(); }));
@@ -3435,6 +3924,37 @@
 
     const resEl = ev.target.closest('[data-gist-restore]');
     if (resEl) { ev.stopPropagation(); setGistOrderIgnored(resEl.dataset.gistRestore, false); return; }
+
+    const craftPrefillEl = ev.target.closest('[data-craft-log-prefill]');
+    if (craftPrefillEl) { ev.stopPropagation(); prefillCraftLogFromRow(craftPrefillEl.dataset.craftLogPrefill); return; }
+
+    const craftDelEl = ev.target.closest('[data-craft-log-del]');
+    if (craftDelEl) {
+      ev.stopPropagation();
+      const delId = craftDelEl.dataset.craftLogDel;
+      craftLogs = craftLogs.filter(x => x.id !== delId);
+      saveCraftLogs();
+      renderCraftLog();
+      showToast('已刪除該筆快搓紀錄');
+      return;
+    }
+
+    const craftToggleEl = ev.target.closest('[data-craft-toggle]');
+    if (craftToggleEl) {
+      ev.stopPropagation();
+      const h = craftToggleEl.dataset.craftToggle;
+      craftExpandedHrids.has(h) ? craftExpandedHrids.delete(h) : craftExpandedHrids.add(h);
+      renderFastCraft();
+      return;
+    }
+
+    const craftRowEl = ev.target.closest('tr.craft-row[data-craft-hrid]');
+    if (craftRowEl) {
+      const h = craftRowEl.dataset.craftHrid;
+      craftExpandedHrids.has(h) ? craftExpandedHrids.delete(h) : craftExpandedHrids.add(h);
+      renderFastCraft();
+      return;
+    }
   });
 
   // Cloud Gist Sync UI wiring
@@ -3554,6 +4074,7 @@
 
   loadCloudData().then(() => {
     syncLiveOfficialApi(true);
+    loadFastCraftData(true);
     if (gistCfg.gistId && gistCfg.token) syncGistLedger('auto_load', true);
   });
 })();

@@ -77,6 +77,16 @@ jobs:
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Run v2.6 ultra-fast craft radar
+        if: steps.run_engine.outputs.should_deploy == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          python3 scripts/score_fast_craft.py \
+            --config config.json \
+            --data-dir _data_branch/data \
+            --out site/data/latest_fast_craft.json
+
       - name: Commit & push raw lossless snapshots to isolated data branch
         if: steps.run_engine.outputs.should_deploy == 'true'
         run: |

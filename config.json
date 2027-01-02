@@ -2,6 +2,21 @@
   "marketplace_url": "https://www.milkywayidle.com/game_data/marketplace.json",
   "market_values_url": "https://www.milkywayidle.com/game_data/market_values.json",
   "item_detail_url": "https://raw.githubusercontent.com/shykai/MWICombatSimulatorTest/testing/src/combatsimulator/data/itemDetailMap.json",
+  "action_detail_url": "https://raw.githubusercontent.com/shykai/MWICombatSimulatorTest/testing/src/combatsimulator/data/actionDetailMap.json",
+  "craft_profile": {
+    "levels": {
+      "cheesesmithing": 119,
+      "crafting": 126,
+      "tailoring": 123,
+      "cooking": 106,
+      "brewing": 107
+    },
+    "speed": 1.274,
+    "efficiency": 0.5779,
+    "artisan": 0.1129,
+    "gourmet": 0.13548,
+    "artisan_level": 5.645
+  },
   "retention_days": 30,
   "default_slot_budget": 100000000,
   "login_interval_h": 4.0,
