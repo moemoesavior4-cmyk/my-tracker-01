@@ -440,7 +440,7 @@
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <button class="btn primary" id="btnGistConnect">🔗 連結並同步</button>
           <button class="btn" id="btnGistSyncNow">🔄 立即同步</button>
-          <button class="btn amber" id="btnGistCompact" data-tip="把舊的「0 成交撤單」壓縮清理（同時保留重掛間隔供自動算 τ），讓 Gist 保持在 60KB 以下確保 iPhone Safari 背景 keepalive 上傳不失效！">🗜️ 瘦身 Gist</button>
+          <button class="btn amber" id="btnGistCompact" data-tip="把舊的「0 成交撤單」與「已結案且已忽略的打寶／自用單」壓縮清理（同時保留重掛間隔供自動算 τ），讓 Gist 保持在 60KB 以下確保 iPhone Safari 背景 keepalive 上傳不失效！">🗜️ 瘦身 Gist</button>
           <button class="btn" id="btnExportJournal" data-tip="下載目前 Gist 帳本與自選釘選 ★ 的本機備份 JSON。">⬇️ 匯出備份</button>
           <button class="btn red" id="btnGistDisconnect">🔌 中斷連結</button>
         </div>
@@ -791,10 +791,11 @@
   const GIST_LEGACY_SCHEMA = 'mwi_flip_ledger_v1';
   const GIST_FILENAME = 'mwi_flip_ledger.json';
   const MAX_REPRICE_SAMPLES = 150;
-  const MAX_PRUNED_IDS = 250;
+  const MAX_PRUNED_IDS = 350;
   const PRUNE_AGE_NORMAL_MS = 6 * 3600 * 1000;
   const PRUNE_AGE_PRESSURE_MS = 30 * 60 * 1000;
   const PRUNE_AGE_AGGRESSIVE_MS = 5 * 60 * 1000;
+  const PRUNE_IGNORED_NORMAL_MS = 24 * 3600 * 1000;
   const LEDGER_PRESSURE_BYTES = 45000;
   const SPECIAL_TAX_HRIDS = { '/items/cowbell': 0.18, '/items/bag_of_10_cowbells': 0.18 };
   function getTaxRateForHrid(hrid) { return SPECIAL_TAX_HRIDS[hrid] ?? 0.04; }
@@ -1321,16 +1322,37 @@
     }
     return samples;
   }
-  function shouldPruneZeroCancel(o, prunedBeforeTs, prunedIds) {
-    if (toNonNegInt(o.filledQty, 0) !== 0) return false;
-    if (prunedIds && prunedIds[o.id]) return true;
-    return (
-      prunedBeforeTs > 0 &&
-      Boolean(o.terminal) &&
-      Boolean(o.cancelled) &&
-      o.lastUpdatedAt > 0 &&
-      o.lastUpdatedAt < prunedBeforeTs
-    );
+  function isIgnoredInMap(ignoredIds, orderId) {
+    const e = ignoredIds ? ignoredIds[String(orderId)] : null;
+    if (!e) return false;
+    return typeof e === 'boolean' ? e : Boolean(e.ignored);
+  }
+  function shouldPruneOrder(o, prunedBeforeTs, prunedIds, ignoredIds, overrides) {
+    if (overrides && overrides[o.id]) return false;
+    const ignEntry = ignoredIds ? ignoredIds[String(o.id)] : null;
+    if (
+      ignEntry && typeof ignEntry === 'object' && ignEntry.ignored === false &&
+      prunedIds && prunedIds[o.id] &&
+      parseTsMs(ignEntry.updatedAt, 0) > prunedIds[o.id] * 1000
+    ) {
+      return false;
+    }
+    if (toNonNegInt(o.filledQty, 0) === 0) {
+      if (prunedIds && prunedIds[o.id]) return true;
+      if (
+        prunedBeforeTs > 0 &&
+        Boolean(o.terminal) &&
+        Boolean(o.cancelled) &&
+        o.lastUpdatedAt > 0 &&
+        o.lastUpdatedAt < prunedBeforeTs
+      ) {
+        return true;
+      }
+    }
+    if (Boolean(o.terminal) && isIgnoredInMap(ignoredIds, o.id) && prunedIds && prunedIds[o.id]) {
+      return true;
+    }
+    return false;
   }
   function normalizeLedger(raw) {
     const out = createEmptyLedger();
@@ -1345,12 +1367,6 @@
         if (id) out.characters[id] = { id, name: String(c.name || ''), lastSeenAt: parseTsMs(c.lastSeenAt, 0) };
       }
     }
-    if (raw.orders && typeof raw.orders === 'object') {
-      for (const [oid, o] of Object.entries(raw.orders)) {
-        const norm = normalizeOrder({ ...o, id: o && o.id ? o.id : oid });
-        if (norm && !shouldPruneZeroCancel(norm, out.prunedBeforeTs, out.prunedIds)) out.orders[norm.id] = norm;
-      }
-    }
     if (raw.ignoredIds && typeof raw.ignoredIds === 'object') {
       for (const [oid, v] of Object.entries(raw.ignoredIds)) {
         const norm = normalizeIgnoredEntry(v);
@@ -1361,6 +1377,12 @@
       for (const [oid, v] of Object.entries(raw.overrides)) {
         const norm = normalizeOverrideEntry(v);
         if (norm) out.overrides[String(oid)] = norm;
+      }
+    }
+    if (raw.orders && typeof raw.orders === 'object') {
+      for (const [oid, o] of Object.entries(raw.orders)) {
+        const norm = normalizeOrder({ ...o, id: o && o.id ? o.id : oid });
+        if (norm && !shouldPruneOrder(norm, out.prunedBeforeTs, out.prunedIds, out.ignoredIds, out.overrides)) out.orders[norm.id] = norm;
       }
     }
     out.repriceSamples = normalizeRepriceSamples(raw.repriceSamples);
@@ -1382,15 +1404,15 @@
         m.characters[cid] = { id: cid, name: newer.name || ca.name || cb.name || '', lastSeenAt: Math.max(ca.lastSeenAt, cb.lastSeenAt) };
       }
     }
-    for (const oid of new Set([...Object.keys(a.orders), ...Object.keys(b.orders)])) {
-      const mo = mergeOrders(a.orders[oid], b.orders[oid]);
-      if (mo && !shouldPruneZeroCancel(mo, m.prunedBeforeTs, m.prunedIds)) m.orders[oid] = mo;
-    }
     for (const oid of new Set([...Object.keys(a.ignoredIds), ...Object.keys(b.ignoredIds)])) {
       m.ignoredIds[oid] = mergeIgnoredEntry(a.ignoredIds[oid], b.ignoredIds[oid]);
     }
     for (const oid of new Set([...Object.keys(a.overrides), ...Object.keys(b.overrides)])) {
       m.overrides[oid] = mergeOverrideEntry(a.overrides[oid], b.overrides[oid]);
+    }
+    for (const oid of new Set([...Object.keys(a.orders), ...Object.keys(b.orders)])) {
+      const mo = mergeOrders(a.orders[oid], b.orders[oid]);
+      if (mo && !shouldPruneOrder(mo, m.prunedBeforeTs, m.prunedIds, m.ignoredIds, m.overrides)) m.orders[oid] = mo;
     }
     m.repriceSamples = normalizeRepriceSamples([...a.repriceSamples, ...b.repriceSamples]);
     return m;
@@ -1401,26 +1423,45 @@
     const maxAgeMs = forceAggressive
       ? PRUNE_AGE_AGGRESSIVE_MS
       : (estBytes > LEDGER_PRESSURE_BYTES ? PRUNE_AGE_PRESSURE_MS : PRUNE_AGE_NORMAL_MS);
-    const cutoff = nowMs - maxAgeMs;
+    const cutoffZero = nowMs - maxAgeMs;
+    const cutoffIgn = nowMs - (forceAggressive ? PRUNE_AGE_AGGRESSIVE_MS : PRUNE_IGNORED_NORMAL_MS);
 
-    let maxPrunedTs = 0;
-    const toPrune = [];
+    let maxPrunedZeroTs = 0;
+    const toPruneZero = [];
+    const toPruneIgn = [];
     for (const o of Object.values(l.orders)) {
-      if (o.terminal && o.cancelled && o.filledQty === 0 && o.lastUpdatedAt > 0 && o.lastUpdatedAt < cutoff) {
-        toPrune.push(o);
-        if (o.lastUpdatedAt > maxPrunedTs) maxPrunedTs = o.lastUpdatedAt;
+      if (!o || !o.terminal) continue;
+      if (l.overrides && l.overrides[o.id]) continue;
+      if (o.cancelled && o.filledQty === 0 && o.lastUpdatedAt > 0 && o.lastUpdatedAt < cutoffZero) {
+        toPruneZero.push(o);
+        if (o.lastUpdatedAt > maxPrunedZeroTs) maxPrunedZeroTs = o.lastUpdatedAt;
+        continue;
+      }
+      if (isIgnoredInMap(l.ignoredIds, o.id)) {
+        const ignEntry = l.ignoredIds[o.id];
+        const ignTs = ignEntry && typeof ignEntry === 'object' ? parseTsMs(ignEntry.updatedAt, 0) : 0;
+        const ageCheckTs = forceAggressive ? (o.lastUpdatedAt || 0) : Math.max(o.lastUpdatedAt || 0, ignTs || 0);
+        const refTs = Math.max(o.lastUpdatedAt || 0, ignTs || 0);
+        if (ageCheckTs > 0 && ageCheckTs < cutoffIgn && refTs > 0) {
+          toPruneIgn.push({ o, refTs });
+        }
       }
     }
-    if (!toPrune.length) return l;
+    if (!toPruneZero.length && !toPruneIgn.length) return l;
 
-    const extracted = extractRepriceSamplesFromOrders(l.orders);
-    l.repriceSamples = normalizeRepriceSamples([...l.repriceSamples, ...extracted]);
+    if (toPruneZero.length) {
+      const extracted = extractRepriceSamplesFromOrders(l.orders);
+      l.repriceSamples = normalizeRepriceSamples([...l.repriceSamples, ...extracted]);
+    }
     const nextPrunedIds = { ...l.prunedIds };
-    for (const o of toPrune) nextPrunedIds[o.id] = Math.floor(o.lastUpdatedAt / 1000);
+    for (const o of toPruneZero) nextPrunedIds[o.id] = Math.floor(o.lastUpdatedAt / 1000);
+    for (const { o, refTs } of toPruneIgn) nextPrunedIds[o.id] = Math.floor(refTs / 1000);
     l.prunedIds = normalizePrunedIds(nextPrunedIds);
-    l.prunedBeforeTs = Math.max(l.prunedBeforeTs, maxPrunedTs + 1);
+    if (toPruneZero.length) {
+      l.prunedBeforeTs = Math.max(l.prunedBeforeTs, maxPrunedZeroTs + 1);
+    }
     for (const [oid, o] of Object.entries(l.orders)) {
-      if (shouldPruneZeroCancel(o, l.prunedBeforeTs, l.prunedIds)) delete l.orders[oid];
+      if (shouldPruneOrder(o, l.prunedBeforeTs, l.prunedIds, l.ignoredIds, l.overrides)) delete l.orders[oid];
     }
     return l;
   }
